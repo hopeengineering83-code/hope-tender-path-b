@@ -12,6 +12,7 @@
 // be exchanged for, a browser session, the cron/worker secrets or any database credential, and it
 // cannot reach AI Analyze, Run Engine or any write route: those keep their own session/role and
 // manual-authority checks.
+import { Prisma } from "@prisma/client";
 import { createHash, randomBytes } from "crypto";
 import { logAction } from "./audit";
 import { prisma, prismaReady } from "./prisma";
@@ -200,19 +201,20 @@ export async function readTenderStatus(userId: string, now = new Date()) {
     prisma.tender.groupBy({ by: ["status"], where: { userId }, _count: { id: true } }),
   ]);
   const ids = tenders.map((tender) => tender.id);
+  // Exactly one latest job per selected tender, chosen by the database. A global row limit across all
+  // tenders could drop every job of a less recently updated tender and report latestJob: null for it
+  // while it has a running or failed job (Codex, PR #1311). Still scoped to this tenant's own jobs.
+  // $queryRaw is called on the client itself (see lib/tender-generation-readiness.ts).
   const jobs = ids.length
-    ? await prisma.aiJob.findMany({
-        where: { userId, tenderId: { in: ids } },
-        select: { tenderId: true, jobType: true, status: true, updatedAt: true },
-        orderBy: { updatedAt: "desc" },
-        take: 500,
-      })
+    ? await prisma.$queryRaw<Array<{ tenderId: string; jobType: string; status: string; updatedAt: Date }>>`
+        SELECT DISTINCT ON ("tenderId") "tenderId", "jobType", "status", "updatedAt"
+        FROM "AiJob"
+        WHERE "userId" = ${userId} AND "tenderId" IN (${Prisma.join(ids)})
+        ORDER BY "tenderId", "updatedAt" DESC, "id" DESC`
     : [];
   const latest = new Map<string, { type: string; status: string; updatedAt: string }>();
   for (const job of jobs) {
-    if (job.tenderId && !latest.has(job.tenderId)) {
-      latest.set(job.tenderId, { type: job.jobType, status: job.status, updatedAt: job.updatedAt.toISOString() });
-    }
+    latest.set(job.tenderId, { type: job.jobType, status: job.status, updatedAt: new Date(job.updatedAt).toISOString() });
   }
   const items: TenderStatusItem[] = tenders.map((tender) => ({
     id: tender.id,

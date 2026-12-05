@@ -171,6 +171,27 @@ describe("read-only service grant (real PostgreSQL)", () => {
     assert.ok(!text.includes(tenders.OtherTenant) && !text.includes("OtherTenant"), "cross-tenant leak");
   });
 
+  it("reports each tender's own latest job, however many jobs other tenders have (Codex, PR #1311)", async () => {
+    // 520 jobs on OwnerLater, all NEWER than OwnerSoon's only job, would have pushed that job out of a
+    // global 500-row limit, so OwnerSoon reported latestJob: null although its job was running.
+    const ownJob = await prisma.aiJob.findFirstOrThrow({ where: { tenderId: tenders.OwnerSoon } });
+    const base = ownJob.updatedAt.getTime() + 1000;
+    await prisma.aiJob.createMany({ data: Array.from({ length: 520 }, (_, i) => ({
+      userId: users.owner, tenderId: tenders.OwnerLater, jobType: "AI_REMATCH", status: "SUCCEEDED",
+      createdAt: new Date(base + i * 1000), updatedAt: new Date(base + i * 1000),
+    })) });
+    try {
+      const { status, body } = await read(ownerToken, addr(30));
+      assert.equal(status, 200, JSON.stringify(body));
+      const byTitle = Object.fromEntries(body.tenders.map((t: { title: string; latestJob: unknown }) => [t.title, t.latestJob]));
+      assert.equal((byTitle[`OwnerSoon ${run}`] as { status: string } | null)?.status, "RUNNING", "its own running job");
+      assert.equal((byTitle[`OwnerLater ${run}`] as { type: string } | null)?.type, "AI_REMATCH", "its own newest job");
+      assert.equal(JSON.stringify(body).includes("SECRET-JOB"), false, "still only minimal fields");
+    } finally {
+      await prisma.aiJob.deleteMany({ where: { userId: users.owner, tenderId: tenders.OwnerLater } });
+    }
+  });
+
   it("another tenant's grant sees only that tenant", async () => {
     const created = await issue("other");
     assert.equal(created.status, 201);
