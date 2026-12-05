@@ -79,6 +79,14 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-05 UTC — Claude Code (service grant: every active grant stays listed — Codex P2 on #1311)
+
+- **Branch / PR:** `claude/service-access-grant` / PR #1311, on the owner's integration head `b1d5763` (main `5247f24` + #1311).
+- **Gap (Codex, verified):** `GET /api/settings/service-grants` returned only the 20 newest grants. Suppose an older grant stays active while 20 newer ones are issued and revoked. That grant then dropped off the Settings list: it still granted access, but the UI could no longer show or revoke it.
+- **Fix:** the GET lists every active grant (bounded at issue time by `SERVICE_GRANT_MAX_ACTIVE_PER_USER` = 5) plus the 20 newest grants, without duplicates, newest first. No other route, the token model and the schema are unchanged.
+- **Test:** `keeps every active grant listed and revocable, however many newer grants were revoked` in `tests/service-access-grant-route-postgres.test.ts` (real PostgreSQL). Without the fix it fails with "the older active grant is still listed". With the fix, all 14 tests in the file pass locally; `tsc` and `eslint` pass.
+- **Next:** exact-head CI. The owner's release gates (#39) still apply before merge: the Neon restore point recency recheck, then gate 2 after deploy.
+
 ### 2026-11-14 UTC — Claude Code (read-only service grant for HOPE ONE AGENT)
 
 - **Branch / PR:** `claude/service-access-grant` / draft PR; base `05a9470` (unchanged `origin/main` at push time). Owner-approved in the HOPE ONE AGENT session: branch + draft PR + protected Preview only; **no merge**.

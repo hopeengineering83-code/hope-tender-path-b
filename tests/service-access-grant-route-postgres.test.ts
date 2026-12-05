@@ -235,6 +235,29 @@ describe("read-only service grant (real PostgreSQL)", () => {
     assert.ok(statuses.includes(409), "at most 5 active grants per user");
   });
 
+  it("keeps every active grant listed and revocable, however many newer grants were revoked (Codex, PR #1311)", async () => {
+    const keeper = await prisma.user.create({ data: { email: `keeper-${run}@service-grant.test`, passwordHash: "x", role: "ADMIN" } });
+    users.keeper = keeper.id;                                                  // cleaned up in after()
+    const old = await issue("keeper", { label: "older, still active", days: 30 });
+    assert.equal(old.status, 201, JSON.stringify(old.body));
+    const base = Date.now();
+    for (let i = 0; i < 25; i++) {                                             // newer grants, all revoked
+      await prisma.serviceAccessGrant.create({ data: {
+        userId: keeper.id, tokenHash: randomBytes(32).toString("hex"), audience: "hope-one-agent",
+        scope: "tenders:status:read", label: `revoked ${i}`, createdAt: new Date(base + (i + 1) * 1000),
+        expiresAt: new Date(base + (i + 1) * 1000 + 86400_000), revokedAt: new Date(base + (i + 2) * 1000),
+      } });
+    }
+    await signIn(users.keeper);
+    const listed = await (await routes.grants.GET()).json();
+    const ids = listed.grants.map((grant: { id: string }) => grant.id);
+    assert.ok(ids.includes(old.body.grant.id), "the older active grant is still listed");
+    assert.equal(listed.grants.find((grant: { id: string }) => grant.id === old.body.grant.id).active, true);
+    assert.equal(ids.length, 21, "20 most recent plus the older active grant, no duplicates");
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal(await revoke("keeper", old.body.grant.id), 200, "and it can be revoked from the list");
+  });
+
   it("is backed by database constraints that refuse other audiences, scopes and lifetimes", async () => {
     const hash = randomBytes(32).toString("hex");
     const attempts = [

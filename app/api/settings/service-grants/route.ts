@@ -14,19 +14,38 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** GET: the signed-in user's own service grants (never a token or its hash). */
+const GRANT_LIST_SELECT = { id: true, label: true, audience: true, scope: true, createdAt: true, expiresAt: true,
+                            revokedAt: true, lastUsedAt: true, useCount: true } as const;
+const GRANT_HISTORY_SHOWN = 20;
+
+/**
+ * GET: the signed-in user's own service grants (never a token or its hash).
+ * Every ACTIVE grant is listed, however many newer grants were issued and revoked since. A grant that still
+ * opens access must stay visible and revocable in Settings (Codex, PR #1311). Active grants are bounded by
+ * SERVICE_GRANT_MAX_ACTIVE_PER_USER at issue time; the revoked/expired history stays capped.
+ */
 export async function GET() {
   const actor = await requireRoleOrRespond("ADMIN", "PROPOSAL_MANAGER");
   if (actor instanceof Response) return actor;
   await prismaReady;
-  const grants = await prisma.serviceAccessGrant.findMany({
-    where: { userId: actor.id },
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: { id: true, label: true, audience: true, scope: true, createdAt: true, expiresAt: true,
-              revokedAt: true, lastUsedAt: true, useCount: true },
-  });
   const now = new Date();
+  const [active, recent] = await Promise.all([
+    prisma.serviceAccessGrant.findMany({
+      where: { userId: actor.id, revokedAt: null, expiresAt: { gt: now } },
+      orderBy: { createdAt: "desc" },
+      select: GRANT_LIST_SELECT,
+    }),
+    prisma.serviceAccessGrant.findMany({
+      where: { userId: actor.id },
+      orderBy: { createdAt: "desc" },
+      take: GRANT_HISTORY_SHOWN,
+      select: GRANT_LIST_SELECT,
+    }),
+  ]);
+  const seen = new Set<string>();
+  const grants = [...active, ...recent]
+    .filter((grant) => (seen.has(grant.id) ? false : (seen.add(grant.id), true)))
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   return NextResponse.json({ grants: grants.map((grant) => grantView(grant, now)) },
                            { headers: { "Cache-Control": "no-store" } });
 }
