@@ -95,6 +95,9 @@
     "deepmerge-ts": "^8.0.1",
     "@vercel/cli-config": {
       "zod": "$zod"
-    }
+    },
+    "cross-spawn": "^7.1.2",
+    "effect": "3.22.6",
+    "ws": "^8.23.0"
   }
 }

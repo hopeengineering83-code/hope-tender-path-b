@@ -49,6 +49,7 @@ Never claim a fix is complete unless the stated tests passed.
 | Codex | `codex/add-route-driven-verification-tests` (PR #1031) | Normalize panel readiness payloads with shared public envelope | lib/engine/public-readiness-envelope.ts, lifecycle/readiness-score/generation-readiness/export-readiness/workflow-status routes | Open | Await Hope's review |
 | Claude Code | `claude/ci-postgres16-client` (draft PR) | CI only: keep the integration job's PostgreSQL client on the postgres:16 service's major so the backup/restore rehearsal runs (owner-approved 17 Nov) | .github/workflows/ci.yml (verify job runner + client guard step), tests/ci-postgres-client-compatibility.test.ts | Draft, not merged | Await Hope's review |
 | Claude Code | `claude/dependency-security-2026-11` (draft PR) | Dependency security: clear the high/critical audit (next 15.5.29, nodemailer 10.6.0, undici 8.12.4, zod 4.6.7, sharp 0.35.5, happy-dom 21.0.4 dev; nested @vercel/cli-config zod and @vercel/blob undici) (owner-approved 17 Nov) | package.json, package-lock.json, tests/zod4-validated-routes-postgres.test.ts, tests/email-smtp-roundtrip.test.ts | Draft, not merged | Await Hope's review |
+| Claude Code | `claude/dependency-advisories-2026-12` (draft PR) | Dependency security, advisories published after 17 Nov: cross-spawn 7.0.6 -> 7.1.2 (critical), effect 3.21.0 -> 3.22.6 under prisma 6.19.3's @prisma/config (high), ws 8.21.0 -> 8.23.1 (dev, high); built on main + #1312 + #1313 | package.json (overrides), package-lock.json, operator_handoff.md | Draft, not merged | Await Hope's review |
 | GLM (Super Z) | `fix/main-app-gaps-dead-code-contradictions` (this PR) | Real bugs: orchestrator metadata branch, dead code, format-policy fallback, document-output-state regex, stale docs | tender-lifecycle-orchestrator.ts, download route, export-format-policy.ts, document-output-state.ts, runtime-readiness-facts.ts, generation-readiness-gate.ts, CLAUDE.md, AGENTS.md | Open | Await Hope's review |
 
 ### Lock rules
@@ -75,6 +76,23 @@ Never claim a fix is complete unless the stated tests passed.
 ## Session Log
 
 <!-- Add newest entry at the top. -->
+
+### 2026-12-05 UTC — Claude Code (dependency advisories published after the 17 Nov validation)
+
+- **Branch / PR:** `claude/dependency-advisories-2026-12` / draft PR. Built on the validated tree `1fb324c` (main `05a9470` + #1312 + #1313); no merge, no Production, no Neon access.
+- **Gap:** the trees that were all green on 17 Nov (#1316, #1317, #1314) now fail `scripts/audit-dependencies.mjs`, which the Vercel Production build runs. New advisories:
+  - `cross-spawn` 7.0.6 (runtime, critical: GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f);
+  - `effect` 3.21.0, pinned by `@prisma/config` 6.19.3 under `prisma` 6.19.3 (runtime, high: GHSA-7589-6fvf-x4pw; npm's own fix is a downgrade to prisma 6.12.0);
+  - `ws` 8.21.0 (dev, high). `main` `05a9470` itself shows 14 high/critical runtime findings.
+- **Fix:** three overrides, the same pattern as `deepmerge-ts`: `cross-spawn ^7.1.2`, `effect 3.22.6` (same major; `@prisma/config` uses it only to load the Prisma config at CLI time) and `ws ^8.23.0`. The lockfile is regenerated with `npm install --package-lock-only`; no other version moves.
+- **Verified locally on the installed tree:**
+  - `node scripts/audit-dependencies.mjs` passes, with 0 high/critical and 8 moderate dev-only findings, which the gate allows;
+  - `prisma validate` and `prisma generate` pass;
+  - `prisma migrate deploy` of the complete history passes on PostgreSQL 16, with zero drift against `schema.prisma`;
+  - `tsc --noEmit` passes.
+
+  The database integration, browser and backup/restore rehearsal suites run in exact-head CI.
+- **Next:** this replaces nothing. Hope releases the combined tree in the proven order: #1312 + #1313 (+ this), then #1315, then #1311.
 
 ### 2026-11-17 UTC — Claude Code (dependency security: audit high/critical cleared, Zod 3 → 4)
 
