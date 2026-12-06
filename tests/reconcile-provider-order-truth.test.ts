@@ -13,8 +13,8 @@ import { spawnSync } from "node:child_process";
 import { CANONICAL_AI_PROVIDER_ORDER } from "../lib/ai-provider-registry";
 
 const CANONICAL = [
-  "zai", "cerebras", "mistral", "groq", "openrouter",
-  "gemini", "openai", "together", "deepseek", "anthropic",
+  "gemini", "groq", "zai", "deepseek", "cerebras",
+  "mistral", "openrouter", "openai", "together", "anthropic",
 ];
 
 describe("reconcile-gap-closure — provider-order truth", () => {
@@ -24,12 +24,12 @@ describe("reconcile-gap-closure — provider-order truth", () => {
     assert.deepEqual([...CANONICAL_AI_PROVIDER_ORDER], CANONICAL);
   });
 
-  it("script pins the documented Z.ai-first order (stale Mistral-first chain must never return)", () => {
+  it("script pins the documented Gemini-first order (stale Mistral-first chain must never return)", () => {
     const m = src.match(/REQUIRED_ORDER\s*=\s*\[([^\]]+)\]/);
     assert.ok(m, "script must declare REQUIRED_ORDER");
     const scriptOrder = Array.from(m![1].matchAll(/"([^"]+)"/g)).map((x) => x[1]);
     assert.deepEqual(scriptOrder, CANONICAL, "script REQUIRED_ORDER must equal the canonical order");
-    assert.ok(src.includes("Z.ai → Cerebras → Mistral"), "display labels must be Z.ai-first");
+    assert.ok(src.includes("Gemini → Groq → Z.ai"), "display labels must be Gemini-first");
     assert.ok(!/^const REQUIRED_CHAIN = \["mistral"/m.test(src), "stale Mistral-first REQUIRED_CHAIN must be gone");
   });
 
@@ -63,11 +63,11 @@ describe("reconcile-gap-closure — provider-order truth", () => {
         mkdirSync(join(root, dirname(f)), { recursive: true });
         copyFileSync(f, join(root, f));
       }
-      // Mutate the catalog: swap zai and cerebras — the exact drift the
+      // Mutate the catalog: swap gemini and groq — the exact drift the
       // canonical order rule must catch.
       const catalogPath = join(root, "lib/ai-provider-catalog.cjs");
       const catalog = readFileSync(catalogPath, "utf8");
-      const mutated = catalog.replace('  "zai",\n  "cerebras",', '  "cerebras",\n  "zai",');
+      const mutated = catalog.replace('  "gemini",\n  "groq",', '  "groq",\n  "gemini",');
       assert.notEqual(mutated, catalog, "mutation must apply");
       writeFileSync(catalogPath, mutated);
 

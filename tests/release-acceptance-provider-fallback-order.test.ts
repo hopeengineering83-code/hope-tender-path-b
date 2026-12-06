@@ -15,12 +15,12 @@ import {
 } from "../lib/ai-provider-registry";
 
 const REQUIRED_ORDER = [
-  "zai", "cerebras", "mistral", "groq", "openrouter",
-  "gemini", "openai", "together", "deepseek", "anthropic",
+  "gemini", "groq", "zai", "deepseek", "cerebras",
+  "mistral", "openrouter", "openai", "together", "anthropic",
 ];
 
 describe("release-acceptance E — provider fallback order", () => {
-  it("preserves the exact canonical order Z.ai → … → Anthropic", () => {
+  it("preserves the exact canonical order Gemini → … → Anthropic", () => {
     assert.deepEqual([...CANONICAL_AI_PROVIDER_ORDER], REQUIRED_ORDER);
   });
 
@@ -35,10 +35,10 @@ describe("release-acceptance E — provider fallback order", () => {
 
   it("the human-readable chain string follows the canonical order and ends at the deterministic fallback", () => {
     const chain = CANONICAL_AI_FALLBACK_CHAIN_DISPLAY.toLowerCase();
-    // Z.ai must appear before Anthropic, which must appear before the deterministic fallback.
-    const zai = chain.indexOf("z.ai") >= 0 ? chain.indexOf("z.ai") : chain.indexOf("zai");
-    assert.ok(zai >= 0, "chain names the first provider");
-    assert.ok(chain.indexOf("anthropic") > zai || chain.indexOf("claude") > zai, "Anthropic/Claude is later in the chain");
+    // Gemini must appear before Anthropic, which must appear before the deterministic fallback.
+    const gemini = chain.indexOf("gemini");
+    assert.ok(gemini >= 0, "chain names the first provider");
+    assert.ok(chain.indexOf("anthropic") > gemini || chain.indexOf("claude") > gemini, "Anthropic/Claude is later in the chain");
     assert.ok(/deterministic|draft fallback/.test(chain), "chain ends with the deterministic draft fallback");
   });
 
@@ -52,6 +52,6 @@ describe("release-acceptance E — provider fallback order", () => {
     assert.equal(withGroq, "groq");
     // A higher-ranked provider outranks a lower one.
     const withZaiAndGroq = preferredConfiguredProviderName({ ZAI_API_KEY: "k", GROQ_API_KEY: "k" } as unknown as NodeJS.ProcessEnv);
-    assert.equal(withZaiAndGroq, "zai");
+    assert.equal(withZaiAndGroq, "groq");
   });
 });
