@@ -81,6 +81,12 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-06 UTC — ChatGPT (service grant integrity-audit follow-up)
+
+- Branch `fix/chatgpt-service-rate-guard-audit-1320`, base `2567c98e7b764d224de5dbdb637206c88b60f66d` (PR #1320); exact CI job 146095141892 failed on stale getSession() source assertion.
+- Scope: `scripts/audit-release-integrity.mjs` and handoff only. Guard accepts old signature or recordServiceAct:false, asserts authentication, anonymous refusal, persistent per-user limiter, limiter refusal and forwarding order. No route/auth/schema change. Six isolated source-predicate checks passed in ChatGPT; full GitHub CI remains pending. Merge status: not independently reviewed. Rollback: omit/revert follow-up.
+
+
 ### 2026-12-06 UTC — Codex, service grant bootstrap follow-up to #1320
 
 Branch `codex/service-bootstrap-check-1320` is based on the reviewed #1320 revision `7040cd047bb7bc18cd05ec974384ce092c026b14`. Tender main was `c10a373fbde2d9ece55b18f18a78dbca79f11a56`. See [#1156](https://github.com/hopeengineering83-code/hope-tender-path-b/issues/1156) for the published head, PR and review updates.
