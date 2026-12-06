@@ -9,6 +9,7 @@ const KEYS = ["deadline", "submissionMethod", "submissionEmails", "submissionEma
 
 /**
  * GET /api/tenders/:id/submission-facts
+ * submissionEmailsInSource: the submission emails that appear, as written, in an active source file.
  *
  * How and where the finished package is submitted, from the single effective-facts authority
  * (lib/engine/effective-tender-facts.ts), with each fact's status and source page/quote. Read-only.
@@ -26,6 +27,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const effective = await getEffectiveTenderFacts(prisma, id, actor.id);
   const facts: Record<string, EffectiveTenderFactEntry | null> = {};
   for (const key of KEYS) facts[key] = effective.facts.find((fact) => fact.key === key) ?? null;
+  // An address counts as stated by the tender only when it appears, as written, in the extracted text of
+  // an active source file. The parser can fall back to the stored scalar and still label it source text
+  // (Codex P1 on PR #1320), so the label alone never decides where a proposal is sent.
+  const files = await prisma.tenderFile.findMany({
+    where: { tenderId: id, deletionStatus: "ACTIVE" },
+    select: { extractedText: true },
+  });
+  const sourceText = files.map((file) => file.extractedText ?? "").join("\n").toLowerCase();
+  const submissionEmailsInSource = effective.submissionEmails
+    .filter((email) => email.trim().length > 3 && sourceText.includes(email.trim().toLowerCase()));
   return NextResponse.json({
     tenderId: tender.id,
     title: tender.title,
@@ -33,6 +44,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     deadlineIso: effective.deadlineIso,
     submissionMethod: effective.submissionMethod,
     submissionEmails: effective.submissionEmails,
+    submissionEmailsInSource,
     submissionEmailSubject: effective.submissionEmailSubject,
     submissionAddress: effective.submissionAddress,
     physicalSubmissionRequired: effective.physicalSubmissionRequired,

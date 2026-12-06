@@ -36,8 +36,9 @@ const RULES: readonly Rule[] = [
   // The tender itself: read and edit, never delete.
   { pattern: new RegExp(`^/api/tenders/${ID}$`), methods: WRITE },
   // Everything inside one tender: files, AI Analyze, Run Engine, requirements, documents,
-  // generation, validation, pricing, readiness, export and download.
-  { pattern: new RegExp(`^/api/tenders/${ID}/[A-Za-z0-9_./-]{1,200}$`), methods: ANY },
+  // generation, validation, pricing, readiness, export and download. Not its public share link
+  // (/share), which would publish tender data outside the app.
+  { pattern: new RegExp(`^/api/tenders/${ID}/(?!share(?:/|$))[A-Za-z0-9_./-]{1,200}$`), methods: ANY },
   // Tender and Company Vault uploads (the canonical secure upload route).
   { pattern: /^\/api\/upload$/, methods: new Set(["POST"]) },
   // Company Vault and brand assets: read only (documents are added through /api/upload above).

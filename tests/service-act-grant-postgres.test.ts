@@ -218,9 +218,19 @@ describe("full-access service grant (real PostgreSQL)", () => {
                                        { params: Promise.resolve({ id }) });
       return { status: response.status, body: await response.json() };
     };
-    const mine = await call(tenders.Mine);
+    let mine = await call(tenders.Mine);
     assert.equal(mine.status, 200, JSON.stringify(mine.body));
     assert.equal(mine.body.tenderId, tenders.Mine);
+    // Codex P1 on #1320: an address counts as the tender's only when it is written in an active source file.
+    assert.deepEqual(mine.body.submissionEmailsInSource, []);
+    const file = await prisma.tenderFile.create({ data: {
+      tenderId: tenders.Mine, fileName: "rfp.pdf", originalFileName: "Invented RFP.pdf", mimeType: "application/pdf",
+      size: 10, extractedText: "Submit the proposal to BIDS@invented-client.test before the deadline." } });
+    mine = await call(tenders.Mine);
+    assert.deepEqual(mine.body.submissionEmailsInSource.map((e: string) => e.toLowerCase()), ["bids@invented-client.test"]);
+    await prisma.tenderFile.update({ where: { id: file.id }, data: { deletionStatus: "DELETED" } });
+    mine = await call(tenders.Mine);
+    assert.deepEqual(mine.body.submissionEmailsInSource, [], "a deleted file is not the tender's source");
     assert.deepEqual(Object.keys(mine.body.facts).sort(),
                      ["deadline", "submissionAddress", "submissionEmailSubject", "submissionEmails", "submissionMethod"]);
     const emails = mine.body.facts.submissionEmails;
@@ -229,6 +239,32 @@ describe("full-access service grant (real PostgreSQL)", () => {
     // source-grounded (it sends only to ledger/source-text addresses).
     assert.ok(!["resolved_from_ledger", "resolved_from_source_text"].includes(emails.status), emails.status);
     assert.equal((await call(tenders.Theirs)).status, 404);
+  });
+
+  it("an ADMIN owner's grant never uses the administrator's cross-tenant exceptions", async () => {
+    // Codex P1 on #1320: routes let an ADMIN read another user's job or tender; a grant is tenant-bound.
+    const auth = await import("../lib/auth");
+    const job = await prisma.aiJob.create({ data: { userId: users.other, tenderId: tenders.Theirs,
+                                                     jobType: "AI_ANALYZE", status: "QUEUED", output: "THEIRS" } });
+    try {
+      const jobRoute = await import("../app/api/ai-jobs/[id]/route");
+      asGrant(actToken, "GET", `/api/ai-jobs/${job.id}`);
+      assert.equal((await auth.getCurrentUser())?.role, "PROPOSAL_MANAGER");
+      const answer = await jobRoute.GET(new Request(`https://tender.example/api/ai-jobs/${job.id}`),
+                                        { params: Promise.resolve({ id: job.id }) });
+      assert.ok([403, 404].includes(answer.status), `another user's job: ${answer.status}`);
+      assert.ok(!(await answer.text()).includes("THEIRS"));
+      const versions = await import("../app/api/tenders/[id]/proposal-versions/route");
+      asGrant(actToken, "GET", `/api/tenders/${tenders.Theirs}/proposal-versions`);
+      const listed = await versions.GET(new Request(`https://tender.example/api/tenders/${tenders.Theirs}/proposal-versions`),
+                                        { params: Promise.resolve({ id: tenders.Theirs }) });
+      assert.equal(listed.status, 404, "another user's tender versions");
+      // The same owner in the browser keeps the role (only a grant is capped).
+      await signIn(users.owner);
+      assert.equal((await auth.getCurrentUser())?.role, "ADMIN");
+    } finally {
+      await prisma.aiJob.delete({ where: { id: job.id } });
+    }
   });
 
   it("can never issue, list or revoke grants, even with a forged marker", async () => {

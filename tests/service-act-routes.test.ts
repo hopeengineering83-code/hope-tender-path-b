@@ -39,6 +39,7 @@ describe("service act routes: what a full-access grant may reach", () => {
   it("never reaches accounts, settings, grants, keys, admin, cron, internal or destructive deletes", () => {
     const refused: Array<[string, string]> = [
       ["DELETE", `/api/tenders/${TENDER}`],                          // deleting a whole tender
+      ["POST", `/api/tenders/${TENDER}/share`], ["GET", `/api/tenders/${TENDER}/share`],   // public share links
       ["DELETE", "/api/company/documents/d1"], ["DELETE", "/api/company/projects/p1"],   // Company Vault records
       // Codex P1 on #1320: Company routes that hard-delete, bulk-delete or mark records REVIEWED (the owner's
       // attestation) are reached by POST/PATCH too, so the grant only READS the Vault (documents: /api/upload).

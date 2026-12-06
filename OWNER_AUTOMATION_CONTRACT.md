@@ -38,7 +38,9 @@ can do"*, and, asked how ChatGPT should handle the two manual stages, chose **"C
 - Every fail-closed gate stays in force for the delegate exactly as for the browser: extraction quality, critical
   metadata, source provenance, Build Plan, generation eligibility, validation, final ZIP integrity, tenant isolation.
 - Never reachable with a grant: accounts, sign-in, settings (grants included — a grant cannot issue grants), admin,
-  AI provider keys, cron and internal routes, deleting a whole tender. The Company Vault is read-only for the
+  AI provider keys, cron and internal routes, deleting a whole tender, a tender's public share link. The grant
+  never uses an administrator's cross-tenant exceptions: it acts with at most PROPOSAL_MANAGER rights even when
+  the owner is an ADMIN. Jobs it starts run at the next scheduled drain. The Company Vault is read-only for the
   delegate except adding documents through the secure upload: editing, approving (REVIEWED is the owner's own
   attestation) and deleting Vault records stay with the owner.
 - The owner revokes the grant in Settings at any time; it also expires (at most 90 days).

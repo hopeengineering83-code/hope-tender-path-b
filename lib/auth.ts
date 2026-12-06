@@ -174,11 +174,27 @@ export async function destroyAllSessions(userId: string): Promise<void> {
   await prisma.session.deleteMany({ where: { userId } });
 }
 
+/** True when this request acts through a full-access service grant (lib/service-access.ts). */
+export async function actsThroughServiceGrant(): Promise<boolean> {
+  const incoming = await requestHeaders();
+  return Boolean(incoming && presentsServiceGrant(incoming.get("authorization")));
+}
+
+/**
+ * The role a request may use. A service grant is tenant-bound (Codex P1 on PR #1320): an ADMIN
+ * owner's grant acts as PROPOSAL_MANAGER, so no route's administrator exception (another user's
+ * job, tender or copilot context) is ever reachable through a grant.
+ */
+export async function effectiveRole(role: string): Promise<string> {
+  return role === "ADMIN" && await actsThroughServiceGrant() ? "PROPOSAL_MANAGER" : role;
+}
+
 export async function getCurrentUser() {
   const userId = await getSession();
   if (!userId) return null;
   await prismaReady;
-  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const found = await prisma.user.findUnique({ where: { id: userId } });
+  const user = found ? { ...found, role: await effectiveRole(found.role) } : found;
   // Audit C-5: reject soft-deleted users. Even if a stolen cookie still
   // resolves to a session row (e.g. the soft-delete transaction committed
   // after the session was checked), the deletedAt field marks the user as
