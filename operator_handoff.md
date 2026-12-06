@@ -44,6 +44,7 @@ Never claim a fix is complete unless the stated tests passed.
 
 | Owner tool | Branch / PR | Scope | Locked files or areas | Status | Next action |
 |---|---|---|---|---|---|
+| ChatGPT | `fix/chatgpt-provider-billing-classification-20261206` | Provider billing vs rate-limit classification | lib/ai-provider-health.ts, tests/provider-billing-classification.test.ts | Draft, CI pending | Independent review and exact-head tests |
 | Claude Code | `claude/service-access-grant` (draft PR) | Revocable tenant-bound read-only service API for HOPE ONE AGENT (ServiceAccessGrant + GET /api/service/v1/tender-status + owner issue/revoke in Settings) | lib/service-access.ts, app/api/service/, app/api/settings/service-grants/, app/dashboard/settings/service-access-panel.tsx, migration 20261113180000_service_access_grants, ServiceAccessGrant bootstrap block in lib/prisma.ts | Draft, not merged | Await Hope's review |
 | Claude Code | `claude/fix-manual-requirement-create` (draft PR) | Manual requirement create/edit no longer write two non-existent TenderRequirement columns (owner-approved 17 Nov) | app/api/tenders/[id]/requirements/route.ts (POST data + audit metadata), app/api/tenders/[id]/requirements/[requirementId]/route.ts (PATCH update + audit metadata), tests/manual-requirement-create-postgres.test.ts | Draft, not merged | Await Hope's review |
 | Claude Code (Fable 5) | `claude/pdf-finalization-safety-fos70j` (PR #1034) | Required-PDF finalization safety: pdf-finalizer rewrite, ZIP required-format hard gate, finalize-pdf route | lib/engine/workflow/pdf-finalizer.ts, download route (zip gate + type=pdf), app/api/tenders/[id]/finalize-pdf/ | Open, CI running | Await Hope's review |
@@ -78,6 +79,15 @@ Never claim a fix is complete unless the stated tests passed.
 ## Session Log
 
 <!-- Add newest entry at the top. -->
+
+### 2026-12-06 UTC — ChatGPT (direct owner-authorized provider diagnosis repair)
+
+- Branch: `fix/chatgpt-provider-billing-classification-20261206`, base `c10a373fbde2d9ece55b18f18a78dbca79f11a56`; owner directive #1156 comment 7458139271.
+- Scope: classify HTTP 402 and explicit account-credit exhaustion before generic quota/429 matching; retain genuine rate limits and auth failures. New focused regression tests. No schema, credentials, deployment or provider order change.
+- Files: `lib/ai-provider-health.ts`, `tests/provider-billing-classification.test.ts`, `operator_handoff.md`.
+- Tests: regression tests authored; full execution pending GitHub CI. No local dependency checkout available in this chat.
+- Risk: providers with ambiguous generic quota wording still use the existing RATE_LIMIT classification. Next: exact-head CI and independent review. Merge status: not reviewed.
+
 
 ### 2026-12-05 UTC — Claude Code (service grant: every active grant stays listed — Codex P2 on #1311)
 
