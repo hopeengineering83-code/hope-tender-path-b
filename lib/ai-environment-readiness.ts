@@ -81,15 +81,15 @@ function status(
  * order so code review and source-contract diagnostics can verify the public
  * readiness surface without introducing a second runtime provider list:
  *
+ * status("GEMINI_API_KEY", ...)
+ * status("GROQ_API_KEY", ...)
  * status("ZAI_API_KEY", ...)
+ * status("DEEPSEEK_API_KEY", ...)
  * status("CEREBRAS_API_KEY", ...)
  * status("MISTRAL_API_KEY", ...)
- * status("GROQ_API_KEY", ...)
  * status("OPENROUTER_API_KEY", ...)
- * status("GEMINI_API_KEY", ...)
  * status("OPENAI_API_KEY", ...)
  * status("TOGETHER_API_KEY", ...)
- * status("DEEPSEEK_API_KEY", ...)
  * status("ANTHROPIC_API_KEY", ...)
  *
  * Z.ai general API model default: glm-4.7-flash. The effective runtime value is

@@ -7,10 +7,10 @@ for provider identity, order, and configuration is the authoritative registry
 ## Canonical order
 
 ```
-Z.ai GLM → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic/Claude → deterministic draft fallback
+Gemini → Groq → Z.ai GLM → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic/Claude → deterministic draft fallback
 ```
 
-The first five are the currently-working providers. Anthropic/Claude is the
+Provider configuration and health determine eligibility; priority does not imply availability. Anthropic/Claude is the
 last-resort, emergency-only provider. The deterministic draft fallback is NOT
 an AI provider and its output can never pass final proposal export gates.
 
