@@ -7,7 +7,7 @@
 // the user selects a version to preview or restore.
 
 import { NextResponse } from "next/server";
-import { getSession } from "../../../../../lib/auth";
+import { effectiveRole, getSession } from "../../../../../lib/auth";
 import { prisma, prismaReady } from "../../../../../lib/prisma";
 import { requireTenderAccess } from "../../../../../lib/tender-ownership";
 
@@ -25,7 +25,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   // siblings enforce, so the list and single-version routes cannot disagree
   // about who may see a tender's versions.
   const actor = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  const tender = await requireTenderAccess(id, userId, actor?.role ?? "");
+  // A service grant never uses the ADMIN fallback (Codex P1 on PR #1320).
+  const tender = await requireTenderAccess(id, userId, await effectiveRole(actor?.role ?? ""));
   if (!tender) return NextResponse.json({ error: "Tender not found" }, { status: 404 });
 
   // PR XX-A — switched from $queryRawUnsafe to typed Prisma access.

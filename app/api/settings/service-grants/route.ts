@@ -8,8 +8,9 @@ import {
   grantView,
   parseGrantCreateInput,
   SERVICE_AUDIENCE,
+  SERVICE_GRANT_MAX_ACTIVE_ACT_PER_USER,
   SERVICE_GRANT_MAX_ACTIVE_PER_USER,
-  SERVICE_SCOPE_TENDER_STATUS,
+  SERVICE_SCOPE_TENDER_ACT,
 } from "../../../../lib/service-access";
 
 export const dynamic = "force-dynamic";
@@ -51,9 +52,12 @@ export async function GET() {
 }
 
 /**
- * POST: issue a read-only grant for HOPE ONE AGENT over the signed-in user's own tenders.
+ * POST: issue a grant for HOPE ONE AGENT over the signed-in user's own tenders: read-only
+ * ("tenders:status:read", the default) or full access ("tenders:act", owner decision 6 Dec 2026:
+ * the agent and ChatGPT act as this user on the routes in lib/service-act-routes.ts).
  * The token is returned ONCE in this response and never stored (only its SHA-256).
- * Session, role, CSRF (middleware), durable rate limit and audit apply.
+ * Session, role, CSRF (middleware), durable rate limit and audit apply. A grant can never reach
+ * this route (middleware.ts), so no grant can issue another.
  */
 export async function POST(req: NextRequest) {
   const actor = await requireRoleOrRespond("ADMIN", "PROPOSAL_MANAGER");
@@ -73,10 +77,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `At most ${SERVICE_GRANT_MAX_ACTIVE_PER_USER} active grants; revoke one first` },
                              { status: 409 });
   }
+  const fullAccess = parsed.value.scope === SERVICE_SCOPE_TENDER_ACT;
+  if (fullAccess) {
+    const activeAct = await prisma.serviceAccessGrant.count({
+      where: { userId: actor.id, scope: SERVICE_SCOPE_TENDER_ACT, revokedAt: null, expiresAt: { gt: now } },
+    });
+    if (activeAct >= SERVICE_GRANT_MAX_ACTIVE_ACT_PER_USER) {
+      return NextResponse.json({ error: `At most ${SERVICE_GRANT_MAX_ACTIVE_ACT_PER_USER} active full-access grants; revoke one first` },
+                               { status: 409 });
+    }
+  }
   const { token, tokenHash } = generateServiceToken();
   const grant = await prisma.serviceAccessGrant.create({
     data: {
-      userId: actor.id, tokenHash, audience: SERVICE_AUDIENCE, scope: SERVICE_SCOPE_TENDER_STATUS,
+      userId: actor.id, tokenHash, audience: SERVICE_AUDIENCE, scope: parsed.value.scope,
       label: parsed.value.label, createdAt: now,
       expiresAt: new Date(now.getTime() + parsed.value.days * 86_400_000),
     },
@@ -84,7 +98,8 @@ export async function POST(req: NextRequest) {
               revokedAt: true, lastUsedAt: true, useCount: true },
   });
   await logAction({ userId: actor.id, action: "SERVICE_GRANT_CREATED", entityType: "ServiceAccessGrant",
-                    entityId: grant.id, description: "Read-only service grant issued",
+                    entityId: grant.id,
+                    description: fullAccess ? "Full-access service grant issued" : "Read-only service grant issued",
                     metadata: { audience: grant.audience, scope: grant.scope, expiresAt: grant.expiresAt.toISOString() } });
   return NextResponse.json({ grant: grantView(grant, now), token,
                              note: "Copy this token now: it is shown only once and cannot be recovered." },

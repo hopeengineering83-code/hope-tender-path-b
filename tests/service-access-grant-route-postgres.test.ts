@@ -308,7 +308,6 @@ describe("read-only service grant (real PostgreSQL)", () => {
     // each. Now the client address is limited first, and only real grants get a bucket.
     const sprayer = addr(0x700);
     const bucketKey = (key: string) => createHash("sha256").update(key).digest("hex");
-    const before = await prisma.rateLimitBucket.count();
     let lookups = 0;
     const delegate = prisma.serviceAccessGrant as any;
     const original = delegate.findUnique;
@@ -324,10 +323,15 @@ describe("read-only service grant (real PostgreSQL)", () => {
     assert.equal(statuses.filter((s) => s === 401).length, 20);         // SERVICE_DENIED_RATE_LIMIT
     assert.deepEqual(statuses.slice(20), new Array(280).fill(429));      // then refused before any lookup
     assert.equal(lookups, 20, "after the threshold the grant table is not read at all");
-    assert.equal(await prisma.rateLimitBucket.count(), before + 2,        // the address's two buckets, nothing else
+    // The address's two buckets, and nothing keyed by any presented token under any service prefix. (Counted by
+    // key, not across the whole table: other suites write their own buckets to the same database in parallel.)
+    assert.equal(await prisma.rateLimitBucket.count({ where: { keyHash: { in: [
+      bucketKey(`service-preauth:${sprayer}`), bucketKey(`service-denied:${sprayer}`)] } } }), 2,
                  "300 invented tokens add only the address's pre-auth and refusal buckets");
-    const perToken = await prisma.rateLimitBucket.count({
-      where: { keyHash: { in: tokens.map((t) => bucketKey(`service-read:${hashServiceToken(t)}`)) } } });
+    const perTokenKeys = tokens.flatMap((t) => ["service-read", "service-act", "service-preauth", "service-act-preauth",
+                                                "service-denied"].flatMap((prefix) => [
+      bucketKey(`${prefix}:${hashServiceToken(t)}`), bucketKey(`${prefix}:${t}`)]));
+    const perToken = await prisma.rateLimitBucket.count({ where: { keyHash: { in: perTokenKeys } } });
     assert.equal(perToken, 0, "no durable bucket per presented token");
     // A real grant keeps working from its own client, and its bucket is keyed by the grant, not the token.
     const created = await issue("owner");
