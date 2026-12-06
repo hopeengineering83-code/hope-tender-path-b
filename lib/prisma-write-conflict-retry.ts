@@ -1,6 +1,14 @@
 export type PrismaWriteConflictRetryOptions = {
   maxAttempts?: number;
   baseDelayMs?: number;
+  /**
+   * Spread each wait over 50%–150% of its nominal value. Transactions that
+   * conflicted with each other and retry after identical waits tend to
+   * conflict again; jitter separates them.
+   */
+  jitter?: boolean;
+  /** Source of randomness for jitter, in [0, 1). Tests pass a fixed one. */
+  random?: () => number;
   onRetry?: (context: { attempt: number; maxAttempts: number; delayMs: number }) => void;
 };
 
@@ -34,7 +42,10 @@ export async function withPrismaWriteConflictRetry<T>(
     } catch (error) {
       if (!isPrismaWriteConflict(error) || attempt >= maxAttempts) throw error;
 
-      const delayMs = baseDelayMs * attempt;
+      const nominal = baseDelayMs * attempt;
+      const delayMs = options.jitter
+        ? Math.round(nominal * (0.5 + Math.min(Math.max((options.random ?? Math.random)(), 0), 1)))
+        : nominal;
       options.onRetry?.({ attempt, maxAttempts, delayMs });
       if (delayMs > 0) {
         await new Promise<void>((resolve) => setTimeout(resolve, delayMs));

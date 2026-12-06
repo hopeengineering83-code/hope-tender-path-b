@@ -513,6 +513,25 @@ async function runCanonicalValidation(
       .filter(Boolean),
   );
 
+  // Say why a document is rejected. A FAILED validationStatus and the
+  // "failed canonical validation" blocker do not carry the validator's reasons,
+  // which left an intermittent rejection in owner-workflow-complete-postgres
+  // (PR #1331) with nothing to diagnose it by. Bounded: at most 10 documents and
+  // 5 reasons of 200 characters each.
+  if (failedDocIds.size > 0) {
+    logger.warn("[auto-finalize] canonical validation rejected document(s)", {
+      tenderId,
+      documents: readiness.failures
+        .filter((f) => failedDocIds.has(f.documentId))
+        .slice(0, 10)
+        .map((f) => ({
+          name: String(f.name ?? "").slice(0, 120),
+          fileName: String(f.fileName ?? "").slice(0, 120),
+          reasons: (f.reasons ?? []).slice(0, 5).map((reason) => String(reason).slice(0, 200)),
+        })),
+    });
+  }
+
   // Persist VALIDATED for documents that pass, FAILED for documents with
   // failures, and leave PENDING for documents that were not checked.
   // Only write to documents that are currently PENDING (don't overwrite
