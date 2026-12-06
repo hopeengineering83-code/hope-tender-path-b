@@ -80,6 +80,10 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-06 UTC — ChatGPT (PR #1323 exact-head CI follow-up)
+
+- CI job 146101591128 on `4d00d18` ran 10,190 tests: 10,188 passed, 2 failed, no skipped or cancelled. Both failures assert the superseded provider order/rank. Source checks and exact-order assertions retained; expected chain and DeepSeek rank 4 updated in `tests/ai-provider-health.test.ts` and `tests/deepseek-provider-visibility.test.ts`. No runtime behavior or migrations changed by this follow-up. New exact-head CI and independent review required; merge status pending. Rollback: revert follow-up on feature branch only.
+
 ### 2026-12-06 UTC — ChatGPT (direct provider order implementation)
 
 - Base `c10a373fbde2d9ece55b18f18a78dbca79f11a56`, owner directive #1156 comment 7458177230; branch `fix/chatgpt-provider-priority-20261206`.
