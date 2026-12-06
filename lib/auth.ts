@@ -109,14 +109,14 @@ async function requestHeaders(): Promise<Headers | null> {
   }
 }
 
-export async function getSession(): Promise<string | null> {
+export async function getSession(options: { recordServiceAct?: boolean } = {}): Promise<string | null> {
   // A full-access service grant (owner decision 6 Dec 2026; lib/service-access.ts) acts as its
   // owner on the routes in lib/service-act-routes.ts. A request presenting "Bearer hsa_…" is
   // answered by the grant alone: it never falls back to a browser cookie.
   const incoming = await requestHeaders();
   if (incoming && presentsServiceGrant(incoming.get("authorization"))) {
     const { serviceActUserId } = await import("./service-access");
-    return serviceActUserId(incoming);
+    return serviceActUserId(incoming, new Date(), { recordAction: options.recordServiceAct });
   }
   const store = await nextHeaders.cookies();
   const token = store.get(SESSION_COOKIE)?.value;

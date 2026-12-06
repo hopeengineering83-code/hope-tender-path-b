@@ -29,7 +29,7 @@ describe("persistent AI route guard", () => {
   });
 
   it("authenticates and applies the database-backed limiter before forwarding", () => {
-    expectContains(guard, /const userId = await getSession\(\)/, "guard must authenticate the caller");
+    expectContains(guard, /const userId = await getSession\(\{ recordServiceAct: false \}\)/, "guard must authenticate the caller");
     expectContains(guard, /await rateLimitPersistent\(/, "guard must use the persistent limiter");
     expectContains(guard, /AI_RATE_LIMIT/, "guard must use the AI rate-limit preset");
     expectContains(guard, /status: 429/, "guard must reject excess requests with HTTP 429");

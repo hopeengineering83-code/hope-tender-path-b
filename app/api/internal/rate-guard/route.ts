@@ -80,7 +80,9 @@ export async function POST(req: Request) {
   const prefix = routePrefix(targetUrl.pathname);
   if (!prefix) return NextResponse.json({ error: "Guarded route target is not allowed" }, { status: 400 });
 
-  const userId = await getSession();
+  // A full-access service grant is authenticated here but recorded only by the route this request is
+  // forwarded to, which is where the action happens: one SERVICE_GRANT_ACT row per guarded request.
+  const userId = await getSession({ recordServiceAct: false });
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const limiter = await rateLimitPersistent(`${prefix}:${userId}`, AI_RATE_LIMIT);

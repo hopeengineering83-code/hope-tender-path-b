@@ -211,8 +211,10 @@ const actMemo = new WeakMap<object, Promise<string | null>>();
  * lib/auth.ts getSession() only when the request presents "Bearer hsa_…": such a request never
  * falls back to a browser cookie (middleware.ts also strips cookies from it). Requires the route
  * marker that middleware.ts alone writes, and re-checks it against lib/service-act-routes.ts.
+ * A mutating request is recorded as SERVICE_GRANT_ACT unless recordAction is false (the rate guard's hop).
  */
-export async function serviceActUserId(headers: Headers, now = new Date()): Promise<string | null> {
+export async function serviceActUserId(headers: Headers, now = new Date(),
+                                       options: { recordAction?: boolean } = {}): Promise<string | null> {
   const route = headers.get(SERVICE_ACT_ROUTE_HEADER);
   if (!serviceActRouteHeaderAllowed(route)) return null;
   const token = parseServiceBearer(headers.get("authorization"));
@@ -224,7 +226,10 @@ export async function serviceActUserId(headers: Headers, now = new Date()): Prom
                                                   SERVICE_SCOPE_TENDER_ACT, now, ACT_LIMITS);
     if (!auth.ok) return null;
     const method = (route as string).slice(0, (route as string).indexOf(" "));
-    if (method !== "GET") {
+    // app/api/internal/rate-guard authenticates the first hop of a guarded mutation and forwards it; the
+    // forwarded request reaches the route that acts and records it there, so a guarded request is
+    // recorded once, not twice (Codex P2 on PR #1320).
+    if (method !== "GET" && options.recordAction !== false) {
       await logAction({ userId: auth.userId, action: "SERVICE_GRANT_ACT", entityType: "ServiceAccessGrant",
                         entityId: auth.grantId, description: "Full-access service grant acted for its owner",
                         metadata: { route } });

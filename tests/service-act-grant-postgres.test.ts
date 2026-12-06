@@ -70,6 +70,13 @@ const addr = (n: number) => `2001:db8:${run.slice(0, 4)}:${run.slice(4, 8)}::${n
 const users: Record<string, string> = {};
 const tenders: Record<string, string> = {};
 
+/** This request's headers (as next/headers sees them) plus `extra`, for a handler that reads req.headers. */
+function requestHeadersWith(extra: Record<string, string>): Headers {
+  const headers = new Headers(requestHeaders);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return headers;
+}
+
 /** What middleware.ts hands a route for a request presenting a grant (cookies stripped, route marked). */
 function asGrant(token: string, method: string, path: string, marker: string | null = `${method} ${path}`) {
   cookieStore = {};
@@ -320,6 +327,44 @@ describe("full-access service grant (real PostgreSQL)", () => {
     assert.equal(rows.length, before + 1, "one audit row for the one mutating request");
     assert.equal(rows.at(-1)?.userId, users.owner);
     assert.equal(JSON.parse(rows.at(-1)!.metadata).route, `PUT /api/tenders/${tenders.Mine}`);
+  });
+
+  // Codex P2 on #1320: a guarded mutation (ai-analyze, generate) passes through
+  // app/api/internal/rate-guard, which authenticates and forwards it; both hops used to write a row.
+  it("audits a guarded mutation once across the rate guard's internal hop", async () => {
+    const before = (await actAudits(actGrantId)).length;
+    const path = `/api/tenders/${tenders.Mine}/generate`;
+    const guard = await import("../app/api/internal/rate-guard/route");
+    const realFetch = globalThis.fetch;
+    let forwarded = 0;
+    // The forwarded request is a new request: middleware marks it again and the target route
+    // authenticates it, as a route does (getSession, then getCurrentUser).
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      forwarded += 1;
+      assert.equal(new URL(String(input)).pathname, path);
+      const hop = new Headers(init?.headers);
+      assert.equal(hop.get("authorization"), `Bearer ${actToken}`, "the guard forwards the grant");
+      hop.delete("x-hope-internal-rate-guard");
+      hop.set(SERVICE_ACT_ROUTE_HEADER, `POST ${path}`);
+      requestHeaders = hop;
+      assert.equal(await auth.getSession(), users.owner);
+      assert.equal((await auth.getCurrentUser())?.id, users.owner);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    try {
+      asGrant(actToken, "POST", path);
+      const response = await guard.POST(new Request(`https://tender.example/api/internal/rate-guard?target=${encodeURIComponent(path)}`, {
+        method: "POST", headers: requestHeadersWith({ "content-type": "application/json", "x-hope-guard-target": path }),
+        body: JSON.stringify({}),
+      }));
+      assert.equal(response.status, 200, await response.clone().text());
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.equal(forwarded, 1);
+    const rows = await actAudits(actGrantId);
+    assert.equal(rows.length, before + 1, "one audit row for one guarded request");
+    assert.equal(JSON.parse(rows.at(-1)!.metadata).route, `POST ${path}`);
   });
 
   it("also reads the status service, so the owner needs only one token", async () => {

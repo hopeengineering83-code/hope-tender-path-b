@@ -2,9 +2,12 @@
 // reach (lib/service-act-routes.ts), and what middleware.ts does with a request that presents one.
 import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import {
   presentsServiceGrant,
+  SERVICE_ACT_RESERVED_SEGMENTS,
   SERVICE_ACT_ROUTE_HEADER,
   serviceActRouteAllowed,
   serviceActRouteHeaderAllowed,
@@ -62,6 +65,35 @@ describe("service act routes: what a full-access grant may reach", () => {
     ];
     for (const [method, path] of refused) {
       assert.equal(serviceActRouteAllowed(method, path), false, `${method} ${path} must be refused`);
+    }
+  });
+
+  // Codex P2 on #1320: the id rules matched the names of static routes beside them, so a grant reached
+  // GET /api/ai-jobs/run-next (the worker: its GET runs queued jobs) as if it were a job id.
+  it("never treats a static route beside an id segment as an id (the worker and dispatcher stay out)", () => {
+    const methods = ["GET", "POST", "PATCH", "PUT", "DELETE"];
+    for (const path of ["/api/ai-jobs/run-next", "/api/ai-jobs/dispatch", "/api/ai-jobs/run-next/recover",
+                        "/api/ai-jobs/dispatch/recover", "/api/tenders/summary/x", "/api/tenders/upload-first/x"]) {
+      for (const method of methods) {
+        assert.equal(serviceActRouteAllowed(method, path), false, `${method} ${path} must be refused`);
+      }
+    }
+    // The two tender collection routes keep only their own explicit methods.
+    for (const method of methods) {
+      assert.equal(serviceActRouteAllowed(method, "/api/tenders/summary"), method === "GET", `${method} summary`);
+      assert.equal(serviceActRouteAllowed(method, "/api/tenders/upload-first"), method === "POST", `${method} upload-first`);
+    }
+    // An id that merely starts with a reserved name is still an id.
+    assert.equal(serviceActRouteAllowed("GET", "/api/ai-jobs/run-next-1"), true);
+    assert.equal(serviceActRouteAllowed("GET", "/api/tenders/summary2"), true);
+  });
+
+  it("lists every static route beside an id segment as reserved (a new one fails here first)", () => {
+    for (const [folder, reserved] of Object.entries(SERVICE_ACT_RESERVED_SEGMENTS)) {
+      const dir = join(process.cwd(), "app", "api", folder);
+      const statics = readdirSync(dir).filter((name) => !name.startsWith("[") && statSync(join(dir, name)).isDirectory());
+      assert.deepEqual(statics.sort(), [...reserved].sort(),
+                       `app/api/${folder}: add new static routes to SERVICE_ACT_RESERVED_SEGMENTS`);
     }
   });
 
