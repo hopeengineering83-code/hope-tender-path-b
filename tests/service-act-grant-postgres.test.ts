@@ -223,9 +223,21 @@ describe("full-access service grant (real PostgreSQL)", () => {
     assert.equal(mine.body.tenderId, tenders.Mine);
     // Codex P1 on #1320: an address counts as the tender's only when it is written in an active source file.
     assert.deepEqual(mine.body.submissionEmailsInSource, []);
+    // Codex P2 on #1320: a longer address that merely contains the stored one is a different address.
     const file = await prisma.tenderFile.create({ data: {
       tenderId: tenders.Mine, fileName: "rfp.pdf", originalFileName: "Invented RFP.pdf", mimeType: "application/pdf",
-      size: 10, extractedText: "Submit the proposal to BIDS@invented-client.test before the deadline." } });
+      size: 10, extractedText: "Write to bids@invented-client.test.attacker.test or xbids@invented-client.test." } });
+    mine = await call(tenders.Mine);
+    // The source states only the two longer addresses, so the stored one never counts as stated; the
+    // longer ones are reported as written there (the agent still sends only to an address the tender states).
+    assert.ok(!mine.body.submissionEmailsInSource.map((e: string) => e.toLowerCase()).includes("bids@invented-client.test"),
+              "a substring of a longer address is not that address");
+    for (const address of mine.body.submissionEmailsInSource) {
+      assert.ok(["bids@invented-client.test.attacker.test", "xbids@invented-client.test"].includes(address.toLowerCase()),
+                address);
+    }
+    await prisma.tenderFile.update({ where: { id: file.id }, data: {
+      extractedText: "Submit the proposal to BIDS@invented-client.test before the deadline." } });
     mine = await call(tenders.Mine);
     assert.deepEqual(mine.body.submissionEmailsInSource.map((e: string) => e.toLowerCase()), ["bids@invented-client.test"]);
     await prisma.tenderFile.update({ where: { id: file.id }, data: { deletionStatus: "DELETED" } });

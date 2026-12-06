@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRoleOrRespond } from "../../../../../lib/auth";
 import { getEffectiveTenderFacts, type EffectiveTenderFactEntry } from "../../../../../lib/engine/effective-tender-facts";
 import { prisma, prismaReady } from "../../../../../lib/prisma";
+import { sourceStatedEmails } from "../../../../../lib/engine/source-stated-emails";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ const KEYS = ["deadline", "submissionMethod", "submissionEmails", "submissionEma
 
 /**
  * GET /api/tenders/:id/submission-facts
- * submissionEmailsInSource: the submission emails that appear, as written, in an active source file.
+ * submissionEmailsInSource: the submission emails that an active source file states as complete addresses.
  *
  * How and where the finished package is submitted, from the single effective-facts authority
  * (lib/engine/effective-tender-facts.ts), with each fact's status and source page/quote. Read-only.
@@ -27,16 +28,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const effective = await getEffectiveTenderFacts(prisma, id, actor.id);
   const facts: Record<string, EffectiveTenderFactEntry | null> = {};
   for (const key of KEYS) facts[key] = effective.facts.find((fact) => fact.key === key) ?? null;
-  // An address counts as stated by the tender only when it appears, as written, in the extracted text of
-  // an active source file. The parser can fall back to the stored scalar and still label it source text
-  // (Codex P1 on PR #1320), so the label alone never decides where a proposal is sent.
+  // An address counts as stated by the tender only when an active source file's extracted text contains
+  // it as a complete address. The parser can fall back to the stored scalar and still label it source text
+  // (Codex P1 on PR #1320), so the label alone never decides where a proposal is sent; and a substring of a
+  // longer address is not that address (Codex P2 on PR #1320).
   const files = await prisma.tenderFile.findMany({
     where: { tenderId: id, deletionStatus: "ACTIVE" },
     select: { extractedText: true },
   });
-  const sourceText = files.map((file) => file.extractedText ?? "").join("\n").toLowerCase();
-  const submissionEmailsInSource = effective.submissionEmails
-    .filter((email) => email.trim().length > 3 && sourceText.includes(email.trim().toLowerCase()));
+  const sourceText = files.map((file) => file.extractedText ?? "").join("\n");
+  const submissionEmailsInSource = sourceStatedEmails(effective.submissionEmails, sourceText);
   return NextResponse.json({
     tenderId: tender.id,
     title: tender.title,
