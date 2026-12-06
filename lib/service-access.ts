@@ -153,18 +153,20 @@ async function refuse(address: string): Promise<ServiceAuthResult> {
  * revoked or expired token, a deleted tenant, or a grant without this scope/audience is refused.
  * The error text never says which of those it was (no oracle for token probing).
  */
-type ServiceLimits = { preauthKey: string; preauth: RateLimitConfig; perGrantKey: string; perGrant: RateLimitConfig };
-const READ_LIMITS: ServiceLimits = { preauthKey: "service-preauth", preauth: SERVICE_PREAUTH_RATE_LIMIT,
-                                     perGrantKey: "service-read", perGrant: SERVICE_READ_RATE_LIMIT };
-const ACT_LIMITS: ServiceLimits = { preauthKey: "service-act-preauth", preauth: SERVICE_ACT_PREAUTH_RATE_LIMIT,
-                                    perGrantKey: "service-act", perGrant: SERVICE_ACT_RATE_LIMIT };
+// Bucket-name prefixes and limits for one kind of grant (the per-address bucket before authentication, the
+// per-grant bucket after). The prefixes are plain names, never secrets.
+type ServiceLimits = { addressPrefix: string; addressLimit: RateLimitConfig; grantPrefix: string; grantLimit: RateLimitConfig };
+const READ_LIMITS: ServiceLimits = { addressPrefix: "service-preauth", addressLimit: SERVICE_PREAUTH_RATE_LIMIT,
+                                     grantPrefix: "service-read", grantLimit: SERVICE_READ_RATE_LIMIT };
+const ACT_LIMITS: ServiceLimits = { addressPrefix: "service-act-preauth", addressLimit: SERVICE_ACT_PREAUTH_RATE_LIMIT,
+                                    grantPrefix: "service-act", grantLimit: SERVICE_ACT_RATE_LIMIT };
 
 export async function authenticateServiceRequest(req: Request, scope: string | readonly string[], now = new Date(),
                                                  limits: ServiceLimits = READ_LIMITS): Promise<ServiceAuthResult> {
   const scopes: readonly string[] = typeof scope === "string" ? [scope] : scope;
   const address = getClientIp(req);
   // 1. Pre-authentication, per client address: nothing token-specific is written or read before it.
-  const preauth = await rateLimitPersistent(`${limits.preauthKey}:${address}`, limits.preauth);
+  const preauth = await rateLimitPersistent(`${limits.addressPrefix}:${address}`, limits.addressLimit);
   if (!preauth.allowed) return tooMany(preauth.resetAt);
   // 2. An address that already used up its refused attempts gets no lookup at all (read-only check).
   const refusals = await rateLimitPeek(`service-denied:${address}`, SERVICE_DENIED_RATE_LIMIT);
@@ -180,7 +182,7 @@ export async function authenticateServiceRequest(req: Request, scope: string | r
   const usable = grant && !grant.revokedAt && grant.expiresAt > now && !grant.user.deletedAt;
   if (!usable) return refuse(address);
   // 3. Per grant, keyed by its id: only real grants ever get a bucket.
-  const perGrant = await rateLimitPersistent(`${limits.perGrantKey}:${grant.id}`, limits.perGrant);
+  const perGrant = await rateLimitPersistent(`${limits.grantPrefix}:${grant.id}`, limits.grantLimit);
   if (!perGrant.allowed) return tooMany(perGrant.resetAt);
   if (grant.audience !== SERVICE_AUDIENCE || !scopes.includes(grant.scope)) {
     await logAction({ userId: grant.userId, action: "SERVICE_GRANT_DENIED", entityType: "ServiceAccessGrant",
