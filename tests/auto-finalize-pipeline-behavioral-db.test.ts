@@ -286,7 +286,16 @@ describe("auto-finalize pipeline — real chain against PostgreSQL", { skip: !RU
         },
       });
 
-      await runAutoFinalizeAfterGeneration(tender.id, user.id, job.id);
+      // The rejection names the document and the validator's reasons (PR #1331),
+      // so a FAILED document is never left without an explanation.
+      const warnings: string[] = [];
+      const realWarn = console.warn;
+      console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
+      try {
+        await runAutoFinalizeAfterGeneration(tender.id, user.id, job.id);
+      } finally {
+        console.warn = realWarn;
+      }
 
       const corrupt = await prisma.generatedDocument.findFirstOrThrow({
         where: { tenderId: tender.id, exactFileName: "Corrupt-Annex.docx" },
@@ -297,6 +306,14 @@ describe("auto-finalize pipeline — real chain against PostgreSQL", { skip: !RU
         "VALIDATED",
         "a document with unusable bytes must never be recorded VALIDATED",
       );
+      const rejection = warnings
+        .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+        .find((entry) => entry?.msg === "[auto-finalize] canonical validation rejected document(s)"
+          && entry?.tenderId === tender.id);
+      assert.ok(rejection, `the rejection is logged with its reasons: ${warnings.join("\n").slice(0, 2000)}`);
+      const logged = rejection.documents.find((d: { fileName: string }) => d.fileName === "Corrupt-Annex.docx");
+      assert.ok(logged && logged.reasons.length > 0 && logged.reasons.every((r: string) => r.length <= 200),
+                JSON.stringify(rejection.documents));
     } finally {
       await cleanup(prisma, user.id, tender.id);
     }
