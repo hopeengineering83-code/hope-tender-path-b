@@ -79,6 +79,10 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-06 UTC — ChatGPT (Analytics #1155 targeted presentation repair)
+
+- Branch `fix/chatgpt-analytics-readiness-1155`, base `c10a373`; files: Analytics page/layout, screenshot truth regression and handoff. Stop displaying stale readiness percentages or sorting on them; show recent activity and recorded workflow status instead. Keep links, pipeline and vault statistics, historical proposal quality, and explicit canonical package warning. No schema, API contract, credentials, generation or deployment changes. Source edit assertions checked; exact-head CI, authenticated browser and independent review pending. Rollback: close draft or revert isolated change.
+
 ### 2026-12-05 UTC — Claude Code (service grant: every active grant stays listed — Codex P2 on #1311)
 
 - **Branch / PR:** `claude/service-access-grant` / PR #1311, on the owner's integration head `b1d5763` (main `5247f24` + #1311).

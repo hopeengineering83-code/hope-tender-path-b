@@ -78,11 +78,10 @@ export default async function AnalyticsPage() {
         title: true,
         status: true,
         deadline: true,
-        readinessScore: true,
         notes: true,
         updatedAt: true,
       },
-      orderBy: { readinessScore: "desc" },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     }),
     prisma.auditLog.findMany({
       where: { userId, NOT: { entityType: "TenderStorageCleanup" } },
@@ -145,11 +144,6 @@ export default async function AnalyticsPage() {
     return msLeft >= 0 && msLeft <= sevenDaysMs;
   }).length;
 
-  const avgReadiness =
-    tenders.length > 0
-      ? Math.round(tenders.reduce((sum, t) => sum + (t.readinessScore ?? 0), 0) / tenders.length)
-      : 0;
-
   // Count tenders using regex fallback from notes field
   const regexFallbackCount = tenders.filter((t) =>
     /analysis\s+source:\s*regex\s+fallback/i.test(t.notes ?? ""),
@@ -167,8 +161,8 @@ export default async function AnalyticsPage() {
     }
   }
 
-  // ── Top 5 tenders by readiness ────────────────────────────────────────────
-  const topTenders = tenders.slice(0, 5);
+  // Recent activity only; legacy scores cannot establish current package readiness.
+  const recentTenders = tenders.slice(0, 5);
 
   // ── AI provider health ────────────────────────────────────────────────────
   const providerHealth = getAllProviderHealth();
@@ -247,15 +241,11 @@ export default async function AnalyticsPage() {
             value={urgentCount}
             accent={urgentCount > 0 ? "amber" : undefined}
           />
-          <StatCard
-            label="Avg Readiness Score"
-            value={`${avgReadiness}%`}
-            accent={avgReadiness >= 70 ? "green" : avgReadiness >= 40 ? "amber" : "red"}
-          />
+          <StatCard label="Total Tenders" value={tenders.length} />
           <div className="rounded-lg border bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">Analysis Source</p>
+            <p className="text-sm font-medium text-slate-500">Recorded Analysis History</p>
             <p className="mt-2 text-3xl font-bold text-slate-900">{aiAnalyzedCount}</p>
-            <p className="mt-1 text-xs text-slate-400">AI-analyzed</p>
+            <p className="mt-1 text-xs text-slate-400">AI analysis noted; not current readiness</p>
             {regexFallbackCount > 0 && (
               <p className="mt-0.5 text-xs text-amber-600">
                 {regexFallbackCount} regex fallback
@@ -302,7 +292,7 @@ export default async function AnalyticsPage() {
         </div>
       </section>
 
-      {/* ── 3 + 4. Activity + Top tenders ── */}
+      {/* ── 3 + 4. Activity + Recent tenders ── */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Recent activity */}
         <section>
@@ -338,18 +328,17 @@ export default async function AnalyticsPage() {
           </div>
         </section>
 
-        {/* Top tenders by readiness */}
+        {/* Recently updated tenders */}
         <section>
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Top Tenders by Readiness
+            Recently Updated Tenders
           </h2>
           <div className="rounded-lg border bg-white shadow-sm">
-            {topTenders.length === 0 ? (
+            {recentTenders.length === 0 ? (
               <p className="p-6 text-sm text-slate-400">No tenders yet.</p>
             ) : (
               <ol className="divide-y">
-                {topTenders.map((tender) => {
-                  const score = Math.round(tender.readinessScore ?? 0);
+                {recentTenders.map((tender) => {
                   const daysLeft = tender.deadline
                     ? Math.ceil(
                         (new Date(tender.deadline).getTime() - now) / 86_400_000,
@@ -386,31 +375,7 @@ export default async function AnalyticsPage() {
                             )}
                           </div>
                         </div>
-                        <div className="flex shrink-0 flex-col items-end gap-1">
-                          <span
-                            className={`text-sm font-bold ${
-                              score >= 70
-                                ? "text-green-600"
-                                : score >= 40
-                                  ? "text-amber-600"
-                                  : "text-red-500"
-                            }`}
-                          >
-                            {score}%
-                          </span>
-                          <div className="w-16 overflow-hidden rounded-full bg-slate-100" style={{ height: 4 }}>
-                            <div
-                              className={`h-full rounded-full ${
-                                score >= 70
-                                  ? "bg-green-500"
-                                  : score >= 40
-                                    ? "bg-amber-400"
-                                    : "bg-red-400"
-                              }`}
-                              style={{ width: `${score}%` }}
-                            />
-                          </div>
-                        </div>
+                        <span className="shrink-0 text-xs text-slate-400">{fmtRelative(tender.updatedAt)}</span>
                       </div>
                     </li>
                   );
@@ -717,10 +682,10 @@ export default async function AnalyticsPage() {
         </section>
       </div>
 
-      {/* ── 10. Readiness score distribution — all tenders ── */}
+      {/* ── 10. Workflow status — all tenders ── */}
       <section>
         <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-400">
-          Readiness Score — All Tenders
+          Workflow Status — All Tenders
         </h2>
         <div className="rounded-lg border bg-white shadow-sm">
           {tenders.length === 0 ? (
@@ -728,41 +693,11 @@ export default async function AnalyticsPage() {
           ) : (
             <ol className="divide-y">
               {tenders.map((tender) => {
-                const score = Math.round(tender.readinessScore ?? 0);
                 const daysLeft = tender.deadline
                   ? Math.ceil((new Date(tender.deadline).getTime() - now) / 86_400_000)
                   : null;
                 return (
                   <li key={tender.id} className="flex items-center gap-3 px-5 py-2.5">
-                    {/* Score bar */}
-                    <div className="flex w-14 shrink-0 flex-col items-end gap-0.5">
-                      <span
-                        className={`text-xs font-bold ${
-                          score >= 70
-                            ? "text-green-600"
-                            : score >= 40
-                              ? "text-amber-600"
-                              : "text-red-500"
-                        }`}
-                      >
-                        {score}%
-                      </span>
-                      <div
-                        className="w-full overflow-hidden rounded-full bg-slate-100"
-                        style={{ height: 4 }}
-                      >
-                        <div
-                          className={`h-full rounded-full ${
-                            score >= 70
-                              ? "bg-green-500"
-                              : score >= 40
-                                ? "bg-amber-400"
-                                : "bg-red-400"
-                          }`}
-                          style={{ width: `${score}%` }}
-                        />
-                      </div>
-                    </div>
                     {/* Tender info */}
                     <div className="min-w-0 flex-1">
                       <Link
