@@ -1122,10 +1122,14 @@ export async function bootstrap(client: PrismaClient): Promise<void> {
   // A table bootstrapped before 20261206090000_service_access_act_scope: widen its scope CHECK the
   // same way (no-op once it allows "tenders:act").
   await client.$executeRawUnsafe(`DO $$
+  DECLARE scope_check oid;
   BEGIN
-    IF EXISTS (SELECT 1 FROM pg_constraint
-               WHERE conname = 'ServiceAccessGrant_scope_known'
-                 AND pg_get_constraintdef(oid) NOT LIKE '%tenders:act%') THEN
+    -- Serialize bootstrap checks on this table while allowing ordinary reads/writes.
+    LOCK TABLE "ServiceAccessGrant" IN SHARE UPDATE EXCLUSIVE MODE;
+    SELECT oid INTO STRICT scope_check FROM pg_constraint
+      WHERE conrelid = '"ServiceAccessGrant"'::regclass
+        AND conname = 'ServiceAccessGrant_scope_known' AND contype = 'c';
+    IF pg_get_constraintdef(scope_check) NOT LIKE '%tenders:act%' THEN
       ALTER TABLE "ServiceAccessGrant" DROP CONSTRAINT "ServiceAccessGrant_scope_known";
       ALTER TABLE "ServiceAccessGrant" ADD CONSTRAINT "ServiceAccessGrant_scope_known"
         CHECK ("scope" IN ('tenders:status:read', 'tenders:act'));

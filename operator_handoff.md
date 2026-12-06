@@ -44,6 +44,7 @@ Never claim a fix is complete unless the stated tests passed.
 
 | Owner tool | Branch / PR | Scope | Locked files or areas | Status | Next action |
 |---|---|---|---|---|---|
+| Codex | `codex/service-bootstrap-check-1320` (follow-up to #1320) | Make service-grant bootstrap schema-local from `7040cd047bb7bc18cd05ec974384ce092c026b14` | lib/prisma.ts scope check, empty-database test, handoff | Verified on PostgreSQL 16; no migration | Review alongside #1320 |
 | Claude Code | `claude/agent-action-service` (draft PR) | Full-access service grant (`tenders:act`, owner decision 6 Dec 2026): HOPE ONE AGENT / ChatGPT act as the owner on the tender workflow routes, AI Analyze and Run Engine included | lib/service-act-routes.ts, lib/service-access.ts, lib/auth.ts (getSession grant branch), middleware.ts (grant routing), app/api/internal/rate-guard (authorization forwarded), app/api/settings/service-grants, app/dashboard/settings/service-access-panel.tsx, migration 20261206090000_service_access_act_scope, lib/prisma.ts (ServiceAccessGrant bootstrap), OWNER_AUTOMATION_CONTRACT.md | Draft | Exact-head CI; release with a Neon restore point before the constraint-only migration |
 | Claude Code | `claude/service-access-grant` (draft PR) | Revocable tenant-bound read-only service API for HOPE ONE AGENT (ServiceAccessGrant + GET /api/service/v1/tender-status + owner issue/revoke in Settings) | lib/service-access.ts, app/api/service/, app/api/settings/service-grants/, app/dashboard/settings/service-access-panel.tsx, migration 20261113180000_service_access_grants, ServiceAccessGrant bootstrap block in lib/prisma.ts | Draft, not merged | Await Hope's review |
 | Claude Code | `claude/fix-manual-requirement-create` (draft PR) | Manual requirement create/edit no longer write two non-existent TenderRequirement columns (owner-approved 17 Nov) | app/api/tenders/[id]/requirements/route.ts (POST data + audit metadata), app/api/tenders/[id]/requirements/[requirementId]/route.ts (PATCH update + audit metadata), tests/manual-requirement-create-postgres.test.ts | Draft, not merged | Await Hope's review |
@@ -79,6 +80,15 @@ Never claim a fix is complete unless the stated tests passed.
 ## Session Log
 
 <!-- Add newest entry at the top. -->
+
+### 2026-12-06 UTC — Codex, service grant bootstrap follow-up to #1320
+
+Branch `codex/service-bootstrap-check-1320` is based on the reviewed #1320 revision `7040cd047bb7bc18cd05ec974384ce092c026b14`. Tender main was `c10a373fbde2d9ece55b18f18a78dbca79f11a56`. See [#1156](https://github.com/hopeengineering83-code/hope-tender-path-b/issues/1156) for the published head, PR and review updates.
+
+The previous lookup matched CHECK names across schemas and replaced an already upgraded constraint when another schema held the old definition. The regression failed on the parent SHA (the constraint OID changed). In `lib/prisma.ts` the bootstrap now locks the target grant table against concurrent DDL and reads only that table's CHECK by OID. `tests/bootstrap-runs-on-empty-database.test.ts` covers retaining the original constraint and upgrading a genuinely old constraint. Existing service grants, migration and scopes keep their definitions.
+
+Stock PostgreSQL 16.16, Node 22.23.5, disposable test database. `node --import tsx --test tests/bootstrap-runs-on-empty-database.test.ts tests/bootstrap-schema-coverage.test.ts` passed all eight tests after the fix. No production access or migration. Exact-head CI and independent review of the integrated change remain required. Roll back by omitting or reverting this commit. Claude Code should adopt after review, then rerun #1320 CI; it also has independent scope, audit, and acceptance findings.
+
 
 ### 2026-12-06 UTC — Claude Code (full-access service grant for HOPE ONE AGENT / ChatGPT)
 
