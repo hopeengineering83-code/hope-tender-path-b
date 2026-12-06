@@ -103,10 +103,10 @@ each new session to redo finished work. Keep this section about *how* to pick up
 work; track *what* is open in `operator_handoff.md`, which has a defined update
 ritual and one owner per branch.
 
-## Canonical Provider Order (NEVER change)
+## Canonical Provider Order (owner-authorized 2026-12-06; change only by owner decision)
 
 ```
-Z.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic
+Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic
 ```
 
 This is defined in `lib/ai-provider-catalog.cjs` `CANONICAL_AI_PROVIDER_ORDER`.

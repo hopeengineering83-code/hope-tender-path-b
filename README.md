@@ -466,24 +466,24 @@ SESSION_SECRET="<64-character random hex>"
 # ── AI providers — set at least one key ─────────────────────────────────────
 # The single source of truth for the canonical automatic provider order is
 # lib/ai-provider-registry.ts. The order is:
-#   Z.ai GLM → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic/Claude
-# The first five are the currently-working providers. Anthropic/Claude is the
+#   Gemini → Groq → Z.ai GLM → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic/Claude
+# Runtime configuration and health determine provider eligibility. Anthropic/Claude is the
 # last-resort (emergency-only) provider. See docs/ai-provider-order.md.
 #
 # Vercel Hobby: at most 3 ACTUAL outbound provider attempts per request/chunk;
 # unconfigured/cooled-down/invalid-OpenRouter providers are skipped for free.
 
-# Z.ai GLM — first-tier, general OpenAI-compatible endpoint (NOT a Coding Plan).
+# Z.ai GLM — rank 3, general OpenAI-compatible endpoint (NOT a Coding Plan).
 # ZAI_API_KEY="..."           # ZAI_BASE_URL default https://api.z.ai/api/paas/v4, model glm-4.7-flash
 
-# Cerebras — second-tier, OpenAI-compatible (uses max_completion_tokens).
+# Cerebras — rank 5, OpenAI-compatible (uses max_completion_tokens).
 # CEREBRAS_API_KEY="..."      # default model gpt-oss-120b
 
-# Mistral / Groq — third & fourth tier (currently-working).
+# Mistral / Groq — ranks 6 and 2.
 # MISTRAL_API_KEY="..."
 # GROQ_API_KEY="gsk_..."
 
-# OpenRouter — fifth tier. MUST be an explicit ':free' model; 'openrouter/auto'
+# OpenRouter — rank 7. MUST be an explicit ':free' model; 'openrouter/auto'
 # and any non-':free' model are rejected to prevent paid usage.
 # OPENROUTER_API_KEY="sk-or-..."
 # OPENROUTER_PROPOSAL_MODEL="meta-llama/llama-3.3-70b-instruct:free"
