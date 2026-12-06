@@ -1,26 +1,3 @@
-// Regression test for a real gap: the per-section proposal generator
-// (generateOneSection) and the deep-critique/rewrite pass
-// (critiqueProposalWithAI / rewriteProposalWithCritique) each used to
-// hand-roll their own provider fallback chain instead of using
-// generateWithFallback, and that hand-rolled chain never attempted Z.ai or
-// Cerebras at all — despite them being canonical ranks 1-2 in
-// lib/ai-provider-catalog.cjs. That meant the "multi-provider resilience"
-// story was untrue for the exact code path that writes the document a
-// user downloads.
-//
-// generateOneSection keeps a hand-rolled per-provider Promise.race chain
-// (it needs a structured SectionResult with per-provider timeouts, unlike
-// the other two), so its order is still pinned at the source-text level.
-// critiqueProposalWithAI and rewriteProposalWithCritique now delegate
-// entirely to generateWithFallback — the single canonical iterator in
-// lib/ai.ts — instead of duplicating provider order, so this test verifies
-// delegation rather than re-checking isZaiEnabled()/isCerebrasEnabled()
-// calls that no longer exist in those two functions.
-//
-// generateOneSection/critiqueProposalWithAI/rewriteProposalWithCritique
-// call real provider HTTP endpoints and are not easily unit-testable
-// without live keys, so this pins the fix at the source-text level.
-
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -38,23 +15,21 @@ function sliceFunction(name: string): string {
   return src.slice(start, end);
 }
 
-describe("proposal-generation provider chains include Z.ai/Cerebras (canonical ranks 1-2)", () => {
-  it("generateOneSection tries Z.ai and Cerebras before Gemini/OpenAI/Mistral/Together/DeepSeek/Claude", () => {
-    const body = sliceFunction("generateOneSection");
-    const zaiIdx = body.indexOf("isZaiEnabled()");
-    const cerebrasIdx = body.indexOf("isCerebrasEnabled()");
-    const geminiIdx = body.indexOf('isProviderCooledDown("gemini")');
-    const openaiIdx = body.indexOf("isOpenAIEnabled()");
-    const claudeIdx = body.indexOf("isClaudeEnabled()");
-
-    assert.ok(zaiIdx >= 0, "generateOneSection must check isZaiEnabled()");
-    assert.ok(cerebrasIdx >= 0, "generateOneSection must check isCerebrasEnabled()");
-    assert.ok(zaiIdx < cerebrasIdx, "Z.ai must be attempted before Cerebras (canonical rank 1 before 2)");
-    assert.ok(cerebrasIdx < geminiIdx, "Cerebras must be attempted before Gemini");
-    assert.ok(geminiIdx < openaiIdx, "Gemini must be attempted before OpenAI (existing tuned order preserved)");
-    assert.ok(openaiIdx < claudeIdx, "Claude (Anthropic) must remain last");
-    assert.ok(body.includes('source: "zai"'), "a successful Z.ai section result must be labeled source: zai");
-    assert.ok(body.includes('source: "cerebras"'), "a successful Cerebras section result must be labeled source: cerebras");
+describe("proposal generation follows the owner-authorized provider catalog", () => {
+  it("both proposal paths iterate the canonical catalog and preserve every provider branch", () => {
+    const section = sliceFunction("generateOneSection");
+    const start = src.indexOf("const fencedProposalPrompt");
+    assert.ok(start >= 0);
+    const single = src.slice(start, src.indexOf("lastProposalProvider = null;", start));
+    for (const body of [section, single]) {
+      assert.match(body, /for \(const provider of CANONICAL_AI_PROVIDER_ORDER\)/);
+      for (const provider of ["gemini", "groq", "zai", "deepseek", "cerebras", "mistral", "openrouter", "openai", "together", "anthropic"]) {
+        assert.ok(body.includes('provider === "' + provider + '"'), provider + " adapter must remain available");
+      }
+    }
+    assert.ok(section.includes('source: "zai"'));
+    assert.ok(section.includes('source: "groq"'));
+    assert.ok(section.includes('source: "claude"'));
   });
 
   it("critiqueProposalWithAI delegates to generateWithFallback (the canonical iterator) for the proposal useCase", () => {

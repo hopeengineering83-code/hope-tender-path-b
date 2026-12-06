@@ -23,7 +23,7 @@ const PROPOSAL_MODELS = ["gemini-2.5-pro", "gemini-2.0-flash", "gemini-1.5-pro"]
 const REASONING_MODELS = ["o3-mini", "o1-preview", "gpt-4o"];
 const CLAUDE_REASONING_MODELS = ["claude-3-7-sonnet-latest", "claude-3-5-sonnet-latest"];
 
-// Provider chain for proposal generation: Z.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic → deterministic draft fallback (non-AI, never export-eligible)
+// Provider chain for proposal generation: Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic → deterministic draft fallback (non-AI, never export-eligible)
 // Claude models in preference order when the last-resort Anthropic provider
 // is reached, keeping Anthropic last so rate limits do not block the app when earlier
 // providers are available.
@@ -962,7 +962,7 @@ export async function generateWithFallback(
 }
 
 // ─── OpenAI (GPT-4o) provider ──────────────────────────────────────────────────
-// Second-tier provider in the canonical default/proposal/validation chains.
+// OpenAI provider in the canonical default/proposal/validation chains.
 // Uses fetch() directly (no SDK dependency) so it works in any serverless runtime.
 // Returns null when OPENAI_API_KEY is not configured, so callers can proceed to
 // the next tier without throwing.
@@ -1059,7 +1059,7 @@ export function isTogetherEnabled() {
 }
 
 // ─── DeepSeek provider ─────────────────────────────────────────────────────────
-// DeepSeek provider in the canonical chain (Z.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic → deterministic draft fallback).
+// DeepSeek provider in the canonical chain (Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic → deterministic draft fallback).
 // Uses the OpenAI-compatible REST endpoint (no SDK needed).
 // Returns null when DEEPSEEK_API_KEY is not configured.
 // 20s per-provider cap — Vercel Hobby has a 60s function limit so each
@@ -1110,7 +1110,7 @@ async function generateWithDeepSeek(
         return null;
       }
       if (res.status === 429) {
-        logger.warn(`[ai] DeepSeek rate limit (429) on ${model} — skipping to deterministic fallback.`);
+        logger.warn(`[ai] DeepSeek rate limit (429) on ${model} — skipping to next provider.`);
         return null;
       }
       logger.warn(`[ai] DeepSeek error ${res.status} on ${model}: ${sanitized} — skipping.`);
@@ -1305,7 +1305,7 @@ async function generateWithMistral(
   });
 }
 
-// Fast fallback provider. Also first in the "fast" use-case chain. Null when GROQ_API_KEY unset.
+// Fast fallback provider. Null when GROQ_API_KEY unset.
 async function generateWithGroq(prompt: string, systemPrompt: string = DEFAULT_PROPOSAL_SYSTEM_PROMPT, maxTokens = 16000): Promise<string | null> {
   const key = getGroqApiKey();
   if (!key) return null;
@@ -1372,7 +1372,7 @@ async function generateWithOpenRouter(prompt: string, systemPrompt: string = DEF
 }
 
 // ─── Z.ai GLM (OpenAI-compatible) ─────────────────────────────────────────────
-// First in the canonical order. Uses the GENERAL Z.ai API endpoint (not a
+// Uses the GENERAL Z.ai API endpoint (not a
 // Coding Plan endpoint), Authorization: Bearer <key>, and requests JSON mode
 // for structured extraction. Conservative output caps come from the registry.
 async function generateWithZai(
@@ -1401,7 +1401,7 @@ async function generateWithZai(
 }
 
 // ─── Cerebras (OpenAI-compatible, max_completion_tokens) ──────────────────────
-// Second in the canonical order. OpenAI-compatible wire format BUT uses the
+// OpenAI-compatible wire format BUT uses the
 // provider-specific `max_completion_tokens` parameter (never a 16K reservation
 // on a free tier). A 429 records a rate-limit cooldown and moves to the next
 // eligible provider.
@@ -1434,22 +1434,6 @@ async function generateWithCerebras(
 // OpenRouter. Honours per-provider
 // cooldown and records health so the AI Health panel and AI Analyze
 // diagnostics stay accurate. Returns the text + which provider produced it.
-async function tryTailFallbackProviders(prompt: string, systemPrompt?: string, opts?: { skipTogether?: boolean }): Promise<{ text: string; provider: "together" | "groq" | "openrouter" } | null> {
-  if (!opts?.skipTogether && isTogetherEnabled() && !isProviderCooledDown("together")) {
-    const r = await generateWithTogether(prompt, systemPrompt).catch((err) => { recordProviderFailure("together", err); return null; });
-    if (r) { recordProviderSuccess("together"); return { text: r, provider: "together" }; }
-  }
-  if (isGroqEnabled() && !isProviderCooledDown("groq")) {
-    const r = await generateWithGroq(prompt, systemPrompt).catch((err) => { recordProviderFailure("groq", err); return null; });
-    if (r) { recordProviderSuccess("groq"); return { text: r, provider: "groq" }; }
-  }
-  if (isOpenRouterEnabled() && !isProviderCooledDown("openrouter")) {
-    const r = await generateWithOpenRouter(prompt, systemPrompt).catch((err) => { recordProviderFailure("openrouter", err); return null; });
-    if (r) { recordProviderSuccess("openrouter"); return { text: r, provider: "openrouter" }; }
-  }
-  return null;
-}
-
 // Try PROPOSAL_MODELS in order until one succeeds — gives the best available model for proposal writing.
 async function generateWithBestModel(prompt: string): Promise<string> {
   let lastError: unknown;
@@ -3992,14 +3976,8 @@ ${params.doNotUseAsClient.slice(0, 12).map((c) => `- ${c}`).join("\n")}`
 
 Now write the complete technical proposal. Start with the Cover Letter. The evaluator must feel — after the first two pages — that this firm has already delivered this exact project and is simply repeating a proven capability.`;
 
-  // Canonical provider chain for proposal generation: Z.ai -> Cerebras ->
-  // Mistral -> Groq -> OpenRouter -> Gemini -> OpenAI -> Together -> DeepSeek
-  // -> Anthropic. Anthropic keeps its special multi-turn tool-use path below,
-  // so it isn't delegated to generateWithFallback like the other proposal
-  // helpers (critiqueProposalWithAI / rewriteProposalWithCritique); the rest
-  // of the chain is reordered here to match the same canonical order.
-  // lastProposalProvider is set so callers can surface which provider was used.
-
+  // Iterate the owner-authorized catalog; preserve the special Anthropic
+  // tool-use path and every provider's existing adapter and provenance.
   // SECURITY (audit C-3): apply the trust boundary at this bypass path.
   // generateBenchmarkProposalWithAI previously called each provider helper
   // directly with the raw `prompt` — no fence, no neutralization, no injection
@@ -4017,107 +3995,110 @@ Now write the complete technical proposal. Start with the Cover Letter. The eval
   }
   const fencedProposalPrompt = proposalTrustBoundary.protectedPrompt;
 
-  if (isZaiEnabled() && !isProviderCooledDown("zai")) {
-    const zaiResult = await generateWithZai(fencedProposalPrompt).catch((e) => { recordProviderFailure("zai", e); return null; });
-    if (zaiResult) { recordProviderSuccess("zai"); lastProposalProvider = "zai"; return zaiResult; }
-  }
-
-  if (isCerebrasEnabled() && !isProviderCooledDown("cerebras")) {
-    const cerebrasResult = await generateWithCerebras(fencedProposalPrompt).catch((e) => { recordProviderFailure("cerebras", e); return null; });
-    if (cerebrasResult) { recordProviderSuccess("cerebras"); lastProposalProvider = "cerebras"; return cerebrasResult; }
-  }
-
-  if (isMistralEnabled() && !isProviderCooledDown("mistral")) {
-    const mistralResult = await generateWithMistral(fencedProposalPrompt).catch((e) => {
-      logger.warn(`[ai] Mistral failed for proposal: ${e instanceof Error ? e.message : String(e)}`);
-      recordProviderFailure("mistral", e);
-      return null;
-    });
-    if (mistralResult) { recordProviderSuccess("mistral"); lastProposalProvider = "mistral"; return mistralResult; }
-  }
-
-  if (isGroqEnabled() && !isProviderCooledDown("groq")) {
-    const groqResult = await generateWithGroq(fencedProposalPrompt).catch((e) => { recordProviderFailure("groq", e); return null; });
-    if (groqResult) { recordProviderSuccess("groq"); lastProposalProvider = "groq"; return groqResult; }
-  }
-  if (isOpenRouterEnabled() && !isProviderCooledDown("openrouter")) {
-    const orResult = await generateWithOpenRouter(fencedProposalPrompt).catch((e) => { recordProviderFailure("openrouter", e); return null; });
-    if (orResult) { recordProviderSuccess("openrouter"); lastProposalProvider = "openrouter"; return orResult; }
-  }
-
-  if (apiKey && !isProviderCooledDown("gemini")) {
-    try {
-      const geminiResult = await generateWithBestModel(fencedProposalPrompt);
-      recordProviderSuccess("gemini");
-      lastProposalProvider = "gemini";
-      return geminiResult;
-    } catch (geminiErr) {
-      recordProviderFailure("gemini", geminiErr);
-      logger.warn(`[ai] Gemini failed for proposal: ${geminiErr instanceof Error ? geminiErr.message : String(geminiErr)} — trying next provider.`);
+  for (const provider of CANONICAL_AI_PROVIDER_ORDER) {
+    if (provider === "zai" && isZaiEnabled() && !isProviderCooledDown("zai")) {
+      const zaiResult = await generateWithZai(fencedProposalPrompt).catch((e) => { recordProviderFailure("zai", e); return null; });
+      if (zaiResult) { recordProviderSuccess("zai"); lastProposalProvider = "zai"; return zaiResult; }
     }
-  }
 
-  if (isOpenAIEnabled() && !isProviderCooledDown("openai")) {
-    const openAiResult = await generateWithOpenAI(fencedProposalPrompt).catch((e) => {
-      logger.warn(`[ai] OpenAI failed for proposal: ${e instanceof Error ? e.message : String(e)}`);
-      recordProviderFailure("openai", e);
-      return null;
-    });
-    if (openAiResult) { recordProviderSuccess("openai"); lastProposalProvider = "openai"; return openAiResult; }
-  }
+    if (provider === "cerebras" && isCerebrasEnabled() && !isProviderCooledDown("cerebras")) {
+      const cerebrasResult = await generateWithCerebras(fencedProposalPrompt).catch((e) => { recordProviderFailure("cerebras", e); return null; });
+      if (cerebrasResult) { recordProviderSuccess("cerebras"); lastProposalProvider = "cerebras"; return cerebrasResult; }
+    }
 
-  if (isTogetherEnabled() && !isProviderCooledDown("together")) {
-    const togetherResult = await generateWithTogether(fencedProposalPrompt).catch((e) => { recordProviderFailure("together", e); return null; });
-    if (togetherResult) { recordProviderSuccess("together"); lastProposalProvider = "together"; return togetherResult; }
-  }
+    if (provider === "mistral" && isMistralEnabled() && !isProviderCooledDown("mistral")) {
+      const mistralResult = await generateWithMistral(fencedProposalPrompt).catch((e) => {
+        logger.warn(`[ai] Mistral failed for proposal: ${e instanceof Error ? e.message : String(e)}`);
+        recordProviderFailure("mistral", e);
+        return null;
+      });
+      if (mistralResult) { recordProviderSuccess("mistral"); lastProposalProvider = "mistral"; return mistralResult; }
+    }
 
-  if (isDeepSeekEnabled() && !isProviderCooledDown("deepseek")) {
-    const deepSeekResult = await generateWithDeepSeek(fencedProposalPrompt).catch((e) => {
-      logger.warn(`[ai] DeepSeek failed for proposal: ${e instanceof Error ? e.message : String(e)}`);
-      recordProviderFailure("deepseek", e);
-      return null;
-    });
-    if (deepSeekResult) { recordProviderSuccess("deepseek"); lastProposalProvider = "deepseek"; return deepSeekResult; }
-  }
+    if (provider === "groq" && isGroqEnabled() && !isProviderCooledDown("groq")) {
+      const groqResult = await generateWithGroq(fencedProposalPrompt).catch((e) => { recordProviderFailure("groq", e); return null; });
+      if (groqResult) { recordProviderSuccess("groq"); lastProposalProvider = "groq"; return groqResult; }
+    }
+    if (provider === "openrouter" && isOpenRouterEnabled() && !isProviderCooledDown("openrouter")) {
+      const orResult = await generateWithOpenRouter(fencedProposalPrompt).catch((e) => { recordProviderFailure("openrouter", e); return null; });
+      if (orResult) { recordProviderSuccess("openrouter"); lastProposalProvider = "openrouter"; return orResult; }
+    }
 
-    // Claude (Anthropic) — last resort, emergency-only
-  if (isClaudeEnabled() && !isProviderCooledDown("anthropic")) {
-    try {
-      // TENDER_TOOL_USE_GENERATION path: when params.toolUse is set,
-      // route through the multi-turn tool-use loop so Claude can call
-      // search_company_knowledge / inspect_expert / inspect_project
-      // mid-write to verify evidence before making claims. Falls
-      // back to the single-call path when tool-use returns null.
-      if (params.toolUse) {
-        // SECURITY (audit C-3): generateWithClaudeTools already applies
-        // protectPromptWithBoundary internally (systemPrompt trusted,
-        // prompt untrusted). Pass the ORIGINAL prompt here, not the
-        // fencedProposalPrompt — double-fencing would nest two untrusted
-        // fences and confuse the model.
-        const toolResult = await generateWithClaudeTools(
-          prompt,
-          DEFAULT_PROPOSAL_SYSTEM_PROMPT,
-          params.toolUse.tools,
-          params.toolUse.executor,
-        );
-        if (toolResult) {
+    if (provider === "gemini" && apiKey && !isProviderCooledDown("gemini")) {
+      try {
+        const geminiResult = await generateWithBestModel(fencedProposalPrompt);
+        recordProviderSuccess("gemini");
+        lastProposalProvider = "gemini";
+        return geminiResult;
+      } catch (geminiErr) {
+        recordProviderFailure("gemini", geminiErr);
+        logger.warn(`[ai] Gemini failed for proposal: ${geminiErr instanceof Error ? geminiErr.message : String(geminiErr)} — trying next provider.`);
+      }
+    }
+
+    if (provider === "openai" && isOpenAIEnabled() && !isProviderCooledDown("openai")) {
+      const openAiResult = await generateWithOpenAI(fencedProposalPrompt).catch((e) => {
+        logger.warn(`[ai] OpenAI failed for proposal: ${e instanceof Error ? e.message : String(e)}`);
+        recordProviderFailure("openai", e);
+        return null;
+      });
+      if (openAiResult) { recordProviderSuccess("openai"); lastProposalProvider = "openai"; return openAiResult; }
+    }
+
+    if (provider === "together" && isTogetherEnabled() && !isProviderCooledDown("together")) {
+      const togetherResult = await generateWithTogether(fencedProposalPrompt).catch((e) => { recordProviderFailure("together", e); return null; });
+      if (togetherResult) { recordProviderSuccess("together"); lastProposalProvider = "together"; return togetherResult; }
+    }
+
+    if (provider === "deepseek" && isDeepSeekEnabled() && !isProviderCooledDown("deepseek")) {
+      const deepSeekResult = await generateWithDeepSeek(fencedProposalPrompt).catch((e) => {
+        logger.warn(`[ai] DeepSeek failed for proposal: ${e instanceof Error ? e.message : String(e)}`);
+        recordProviderFailure("deepseek", e);
+        return null;
+      });
+      if (deepSeekResult) { recordProviderSuccess("deepseek"); lastProposalProvider = "deepseek"; return deepSeekResult; }
+    }
+
+      // Claude (Anthropic) — last resort, emergency-only
+    if (provider === "anthropic" && isClaudeEnabled() && !isProviderCooledDown("anthropic")) {
+      try {
+        // TENDER_TOOL_USE_GENERATION path: when params.toolUse is set,
+        // route through the multi-turn tool-use loop so Claude can call
+        // search_company_knowledge / inspect_expert / inspect_project
+        // mid-write to verify evidence before making claims. Falls
+        // back to the single-call path when tool-use returns null.
+        if (params.toolUse) {
+          // SECURITY (audit C-3): generateWithClaudeTools already applies
+          // protectPromptWithBoundary internally (systemPrompt trusted,
+          // prompt untrusted). Pass the ORIGINAL prompt here, not the
+          // fencedProposalPrompt — double-fencing would nest two untrusted
+          // fences and confuse the model.
+          const toolResult = await generateWithClaudeTools(
+            prompt,
+            DEFAULT_PROPOSAL_SYSTEM_PROMPT,
+            params.toolUse.tools,
+            params.toolUse.executor,
+          );
+          if (toolResult) {
+            recordProviderSuccess("anthropic");
+            lastProposalProvider = "claude";
+            return toolResult;
+          }
+          logger.warn("[ai] tool-use generation returned null — falling back to single-call Claude path.");
+        }
+        const claudeResult = await generateWithClaude(fencedProposalPrompt);
+        if (claudeResult) {
           recordProviderSuccess("anthropic");
           lastProposalProvider = "claude";
-          return toolResult;
+          return claudeResult;
         }
-        logger.warn("[ai] tool-use generation returned null — falling back to single-call Claude path.");
+        recordProviderFailure("anthropic", new Error("empty response"));
+      } catch (err) {
+        recordProviderFailure("anthropic", err);
+        logger.warn(`[ai] Claude failed for proposal: ${err instanceof Error ? err.message : String(err)}`);
       }
-      const claudeResult = await generateWithClaude(fencedProposalPrompt);
-      if (claudeResult) {
-        recordProviderSuccess("anthropic");
-        lastProposalProvider = "claude";
-        return claudeResult;
-      }
-      recordProviderFailure("anthropic", new Error("empty response"));
-    } catch (err) {
-      recordProviderFailure("anthropic", err);
-      logger.warn(`[ai] Claude failed for proposal: ${err instanceof Error ? err.message : String(err)}`);
     }
+
   }
 
   lastProposalProvider = null;
@@ -4205,148 +4186,166 @@ async function generateOneSection(spec: ProposalSectionSpec): Promise<SectionRes
     );
   }
 
-  // Canonical per-section chain: Z.ai → Cerebras → Mistral → Groq/OpenRouter →
-  // Gemini → OpenAI → Together → DeepSeek → Anthropic → deterministic
-  // fallback, matching CANONICAL_AI_PROVIDER_ORDER in
-  // lib/ai-provider-registry.ts. Anthropic stays last so its rate limits
-  // don't block parallel section generation.
+  for (const provider of CANONICAL_AI_PROVIDER_ORDER) {
+    // Iterate the same catalog as all other proposal and analysis calls.
 
-  // Z.ai — canonical rank 1
-  if (isZaiEnabled() && !isProviderCooledDown("zai")) {
-    try {
-      const text = await Promise.race([
-        generateWithZai(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 8000),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "zai", durationMs: Date.now() - t0 };
+    // Z.ai
+    if (provider === "zai" && isZaiEnabled() && !isProviderCooledDown("zai")) {
+      try {
+        const text = await Promise.race([
+          generateWithZai(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 8000),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "zai", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" Z.ai failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Z.ai failed (${err instanceof Error ? err.message : String(err)}) — trying Cerebras.`);
     }
-  }
 
-  // Cerebras — canonical rank 2
-  if (isCerebrasEnabled() && !isProviderCooledDown("cerebras")) {
-    try {
-      const text = await Promise.race([
-        generateWithCerebras(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 8000),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "cerebras", durationMs: Date.now() - t0 };
+    // Cerebras
+    if (provider === "cerebras" && isCerebrasEnabled() && !isProviderCooledDown("cerebras")) {
+      try {
+        const text = await Promise.race([
+          generateWithCerebras(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 8000),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "cerebras", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" Cerebras failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Cerebras failed (${err instanceof Error ? err.message : String(err)}) — trying Mistral.`);
     }
-  }
 
-  // Mistral — canonical rank 3
-  if (isMistralEnabled() && !isProviderCooledDown("mistral")) {
-    try {
-      const text = await Promise.race([
-        generateWithMistral(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096, "proposal"),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "mistral", durationMs: Date.now() - t0 };
+    // Mistral
+    if (provider === "mistral" && isMistralEnabled() && !isProviderCooledDown("mistral")) {
+      try {
+        const text = await Promise.race([
+          generateWithMistral(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096, "proposal"),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "mistral", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" Mistral failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Mistral failed (${err instanceof Error ? err.message : String(err)}) — trying Groq/OpenRouter.`);
     }
-  }
 
-  // Groq/OpenRouter — canonical ranks 4-5
-  if (!isProviderCooledDown("groq") || !isProviderCooledDown("openrouter")) {
-    try {
-      const tail = await Promise.race([
-        tryTailFallbackProviders(spec.userPrompt, spec.systemPrompt, { skipTogether: true }),
-        makeSectionTimeout(),
-      ]);
-      if (tail && tail.text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: tail.text, source: tail.provider, durationMs: Date.now() - t0 };
+    // Groq
+    if (provider === "groq" && isGroqEnabled() && !isProviderCooledDown("groq")) {
+      try {
+        const text = await Promise.race([
+          generateWithGroq(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          recordProviderSuccess("groq");
+          return { id: spec.id, title: spec.title, markdown: text, source: "groq", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        recordProviderFailure("groq", err);
+        logger.warn(`[ai] section "${spec.id}" Groq failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Groq/OpenRouter failed (${err instanceof Error ? err.message : String(err)}) — trying Gemini.`);
     }
-  }
 
-  // Gemini — canonical rank 6
-  if (apiKey && !isProviderCooledDown("gemini")) {
-    try {
-      // Prepend the section's system-prompt persona to the user prompt so
-      // Gemini approximates the per-section role.
-      const geminiPrompt = `${spec.systemPrompt}\n\n---\n\n${spec.userPrompt}`;
-      const text = await Promise.race([
-        generateWithBestModel(geminiPrompt),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "gemini", durationMs: Date.now() - t0 };
+    // OpenRouter
+    if (provider === "openrouter" && isOpenRouterEnabled() && !isProviderCooledDown("openrouter")) {
+      try {
+        const text = await Promise.race([
+          generateWithOpenRouter(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          recordProviderSuccess("openrouter");
+          return { id: spec.id, title: spec.title, markdown: text, source: "openrouter", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        recordProviderFailure("openrouter", err);
+        logger.warn(`[ai] section "${spec.id}" OpenRouter failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Gemini failed (${err instanceof Error ? err.message : String(err)}) — trying OpenAI.`);
     }
-  }
 
-  // OpenAI — canonical rank 7
-  if (isOpenAIEnabled() && !isProviderCooledDown("openai")) {
-    try {
-      const text = await Promise.race([
-        generateWithOpenAI(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "openai", durationMs: Date.now() - t0 };
+    // Gemini
+    if (provider === "gemini" && apiKey && !isProviderCooledDown("gemini")) {
+      try {
+        // Prepend the section's system-prompt persona to the user prompt so
+        // Gemini approximates the per-section role.
+        const geminiPrompt = `${spec.systemPrompt}\n\n---\n\n${spec.userPrompt}`;
+        const text = await Promise.race([
+          generateWithBestModel(geminiPrompt),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "gemini", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" Gemini failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" OpenAI failed (${err instanceof Error ? err.message : String(err)}) — trying Together.`);
     }
-  }
 
-  // Together — canonical rank 8
-  if (isTogetherEnabled() && !isProviderCooledDown("together")) {
-    try {
-      const text = await Promise.race([
-        generateWithTogether(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096, "proposal"),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "together", durationMs: Date.now() - t0 };
+    // OpenAI
+    if (provider === "openai" && isOpenAIEnabled() && !isProviderCooledDown("openai")) {
+      try {
+        const text = await Promise.race([
+          generateWithOpenAI(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "openai", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" OpenAI failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Together failed (${err instanceof Error ? err.message : String(err)}) — trying DeepSeek.`);
     }
-  }
 
-  // DeepSeek — canonical rank 9
-  if (isDeepSeekEnabled() && !isProviderCooledDown("deepseek")) {
-    try {
-      const text = await Promise.race([
-        generateWithDeepSeek(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096),
-        makeSectionTimeout(),
-      ]);
-      if (text && text.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: text, source: "deepseek", durationMs: Date.now() - t0 };
+    // Together
+    if (provider === "together" && isTogetherEnabled() && !isProviderCooledDown("together")) {
+      try {
+        const text = await Promise.race([
+          generateWithTogether(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096, "proposal"),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "together", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" Together failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" DeepSeek failed (${err instanceof Error ? err.message : String(err)}) — trying Claude.`);
     }
-  }
 
-    // Claude — canonical rank 10, last resort (system prompts in proposal-sections.ts are tuned for Claude)
-  if (isClaudeEnabled() && !isProviderCooledDown("anthropic")) {
-    try {
-      const claudeResult = await Promise.race([
-        generateWithClaude(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens),
-        makeSectionTimeout(),
-      ]);
-      if (claudeResult && claudeResult.trim().length > 0) {
-        return { id: spec.id, title: spec.title, markdown: claudeResult, source: "claude", durationMs: Date.now() - t0 };
+    // DeepSeek
+    if (provider === "deepseek" && isDeepSeekEnabled() && !isProviderCooledDown("deepseek")) {
+      try {
+        const text = await Promise.race([
+          generateWithDeepSeek(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens ?? 4096),
+          makeSectionTimeout(),
+        ]);
+        if (text && text.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: text, source: "deepseek", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" DeepSeek failed (${err instanceof Error ? err.message : String(err)}) — trying next eligible provider.`);
       }
-    } catch (err) {
-      logger.warn(`[ai] section "${spec.id}" Claude failed (${err instanceof Error ? err.message : String(err)}) — using deterministic fallback.`);
     }
+
+      // Claude
+    if (provider === "anthropic" && isClaudeEnabled() && !isProviderCooledDown("anthropic")) {
+      try {
+        const claudeResult = await Promise.race([
+          generateWithClaude(spec.userPrompt, spec.systemPrompt, spec.maxOutputTokens),
+          makeSectionTimeout(),
+        ]);
+        if (claudeResult && claudeResult.trim().length > 0) {
+          return { id: spec.id, title: spec.title, markdown: claudeResult, source: "claude", durationMs: Date.now() - t0 };
+        }
+      } catch (err) {
+        logger.warn(`[ai] section "${spec.id}" Claude failed (${err instanceof Error ? err.message : String(err)}) — using deterministic fallback.`);
+      }
+    }
+
   }
 
   // All providers failed (or unavailable). Use the deterministic per-section fallback.
@@ -4480,27 +4479,22 @@ export async function generateProposalSectionsParallel(input: AIBidWriterInput, 
     }
   }
 
-  // Set lastProposalProvider to the dominant successful source. If
-  // ANY section used Claude, label as Claude (Claude is the headline
-  // provider). If all successful sections used Gemini, label as Gemini.
-  // If every section fell back, set null so callers can see total AI
-  // failure.
-  const usedClaude = sections.some((s) => s.source === "claude");
-  const usedGemini = sections.some((s) => s.source === "gemini");
-  const usedOpenAI = sections.some((s) => s.source === "openai");
-  const usedDeepSeek = sections.some((s) => s.source === "deepseek");
-  const allFell = sections.every((s) => s.source === "fallback");
-  if (allFell) {
-    lastProposalProvider = null;
-  } else if (usedClaude) {
-    lastProposalProvider = "claude";
-  } else if (usedGemini && !usedOpenAI && !usedDeepSeek) {
-    lastProposalProvider = "gemini";
-  } else if (usedOpenAI && !usedDeepSeek) {
-    lastProposalProvider = "openai";
-  } else if (usedDeepSeek) {
-    lastProposalProvider = "deepseek";
+  // Derive attribution from this generation's actual section sources, never
+  // from a previous request. Ties follow the canonical provider order.
+  const sourceCounts = new Map<AIProvider, number>();
+  for (const section of sections) {
+    if (section.source !== "fallback") {
+      sourceCounts.set(section.source, (sourceCounts.get(section.source) ?? 0) + 1);
+    }
   }
+  let dominant: AIProvider = null;
+  let dominantCount = 0;
+  for (const provider of CANONICAL_AI_PROVIDER_ORDER) {
+    const source = provider === "anthropic" ? "claude" : provider;
+    const count = sourceCounts.get(source) ?? 0;
+    if (count > dominantCount) { dominant = source; dominantCount = count; }
+  }
+  lastProposalProvider = dominant;
 
   // Diagnostic summary line — surfaces in Vercel runtime logs so
   // operators can see which sections completed via Claude vs Gemini vs
@@ -4527,7 +4521,7 @@ export async function generateProposalSectionsParallel(input: AIBidWriterInput, 
     })),
     anyFallback,
     allFallback,
-    dominantProvider: allFallback ? null : lastProposalProvider,
+    dominantProvider: dominant,
   };
 
   // Suppress unused import warning — extractSectionCFromMarkdown is

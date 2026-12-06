@@ -7,9 +7,9 @@ const page = readFileSync("app/dashboard/analytics/page.tsx", "utf8");
 
 describe("screenshot-driven analytics readiness truth", () => {
   it("states that legacy readiness percentages are not final-package authority", () => {
-    assert.match(layout, /Readiness score interpretation/);
-    assert.match(layout, /legacy workflow-completion scores/);
-    assert.match(layout, /A score of 100% does not mean the final submission package is ready/);
+    assert.match(layout, /Workflow status interpretation/);
+    assert.match(layout, /recorded workflow activity and status, not final submission readiness/);
+    assert.match(layout, /A workflow status or historical quality score does not mean the final submission package is ready/);
     assert.match(layout, /canonical final-package status, blockers, and export-readiness checks/);
   });
 
@@ -20,8 +20,11 @@ describe("screenshot-driven analytics readiness truth", () => {
   });
 
   it("does not silently treat the stored readinessScore column as canonical final readiness", () => {
-    assert.match(page, /readinessScore: true/);
-    assert.match(page, /Avg Readiness Score/);
+    assert.doesNotMatch(page, /readinessScore|Avg Readiness Score|Top Tenders by Readiness/);
+    assert.match(page, /orderBy: \[\{ updatedAt: "desc" \}, \{ id: "asc" \}\]/);
+    assert.match(page, /Recently Updated Tenders/);
+    assert.match(page, /Workflow Status — All Tenders/);
+    assert.match(page, /AI analysis noted; not current readiness/);
     assert.match(layout, /does not mean the final submission package is ready, approved, or exportable/);
   });
 });

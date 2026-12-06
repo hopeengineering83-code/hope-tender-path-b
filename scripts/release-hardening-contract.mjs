@@ -70,15 +70,15 @@ if (!vercel) {
 
 const providerDoc = readText("docs/ai-provider-order.md");
 const providers = [
+  "Gemini",
+  "Groq",
   "Z.ai",
+  "DeepSeek",
   "Cerebras",
   "Mistral",
-  "Groq",
   "OpenRouter",
-  "Gemini",
   "OpenAI",
   "Together",
-  "DeepSeek",
   "Anthropic",
 ];
 

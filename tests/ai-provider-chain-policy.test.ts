@@ -21,19 +21,19 @@ import {
 // test fails loudly if the registry order ever changes without an explicit
 // product decision.
 const REQUIRED_ORDER = [
+  "gemini",
+  "groq",
   "zai",
+  "deepseek",
   "cerebras",
   "mistral",
-  "groq",
   "openrouter",
-  "gemini",
   "openai",
   "together",
-  "deepseek",
   "anthropic",
 ] as const;
 
-const REQUIRED_DISPLAY = "Z.ai GLM → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic / Claude";
+const REQUIRED_DISPLAY = "Gemini → Groq → Z.ai GLM → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic / Claude";
 
 describe("AI provider chain policy — canonical order", () => {
   it("registry CANONICAL_AI_PROVIDER_ORDER is exactly the required order", () => {
@@ -56,13 +56,13 @@ describe("AI provider chain policy — canonical order", () => {
     });
   });
 
-  it("zai is first, anthropic is last", () => {
-    assert.equal(CANONICAL_AI_PROVIDER_ORDER[0], "zai");
-    assert.equal(CANONICAL_AI_PROVIDER_ORDER[1], "cerebras");
+  it("gemini is first, anthropic is last", () => {
+    assert.equal(CANONICAL_AI_PROVIDER_ORDER[0], "gemini");
+    assert.equal(CANONICAL_AI_PROVIDER_ORDER[1], "groq");
     assert.equal(CANONICAL_AI_PROVIDER_ORDER[CANONICAL_AI_PROVIDER_ORDER.length - 1], "anthropic");
   });
 
-  it("the inactive providers remain supported after OpenRouter in the required order", () => {
+  it("all providers remain supported in the owner-authorized order", () => {
     assert.deepEqual([...CANONICAL_AI_PROVIDER_ORDER], [...REQUIRED_ORDER]);
   });
 
@@ -100,8 +100,9 @@ describe("admin provider-chain ping budget", () => {
   });
 
   it("does not ping every provider when one provider is requested", () => {
-    assert.match(route, /if \(onlyProvider && tester\.provider !== onlyProvider\) continue/);
-    assert.match(route, /results\.push\(await tester\.run\(\)\)/);
+    assert.match(route, /const providers = onlyProvider \? \[onlyProvider\] : CANONICAL_AI_PROVIDER_ORDER/);
+    assert.match(route, /provider \? \[provider\] : CANONICAL_AI_PROVIDER_ORDER/);
+    assert.match(route, /runProviderDiagnosticBatch\(providers, \(p, budget\) => testProvider\(p, capability, budget\)\)/);
   });
 
   it("iterates providers in canonical registry order", () => {
@@ -120,7 +121,7 @@ describe("AI provider status surfaces stay aligned with canonical chain", () => 
   });
 
   it("keeps configured-provider checks in the required canonical relative order", () => {
-    const order = ["ZAI_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY"];
+    const order = ["GEMINI_API_KEY", "GROQ_API_KEY", "ZAI_API_KEY", "DEEPSEEK_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "ANTHROPIC_API_KEY"];
     const positions = order.map((k) => envReadiness.indexOf(`status("${k}"`));
     for (let i = 1; i < positions.length; i++) {
       assert.ok(positions[i] > positions[i - 1], `${order[i]} must appear after ${order[i - 1]} in readiness`);
@@ -135,19 +136,19 @@ describe("browser-safe provider env-name list", () => {
   // client code). These tests pin both guarantees.
 
   const REQUIRED_ENV_NAMES = [
+    "GEMINI_API_KEY",
+    "GROQ_API_KEY",
     "ZAI_API_KEY",
+    "DEEPSEEK_API_KEY",
     "CEREBRAS_API_KEY",
     "MISTRAL_API_KEY",
-    "GROQ_API_KEY",
     "OPENROUTER_API_KEY",
-    "GEMINI_API_KEY",
     "OPENAI_API_KEY",
     "TOGETHER_API_KEY",
-    "DEEPSEEK_API_KEY",
     "ANTHROPIC_API_KEY",
   ] as const;
 
-  it("CANONICAL_AI_PROVIDER_ENV_NAMES is exactly the required env-name order (Z.ai first, Anthropic last)", () => {
+  it("CANONICAL_AI_PROVIDER_ENV_NAMES is exactly the required env-name order (Gemini first, Anthropic last)", () => {
     assert.deepEqual([...CANONICAL_AI_PROVIDER_ENV_NAMES], [...REQUIRED_ENV_NAMES]);
   });
 

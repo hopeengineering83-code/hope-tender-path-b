@@ -49,29 +49,29 @@ describe("Environment Variable Reconciliation", () => {
   });
 
   describe("Canonical Provider Order Preservation", () => {
-    it("preserves exact provider order: ZAI → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic", () => {
+    it("preserves exact provider order: Gemini → Groq → ZAI → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic", () => {
       const order = [
+        "gemini",
+        "groq",
         "zai",
+        "deepseek",
         "cerebras",
         "mistral",
-        "groq",
         "openrouter",
-        "gemini",
         "openai",
         "together",
-        "deepseek",
         "anthropic",
       ];
       const envKeyNames = [
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
         "ZAI_API_KEY",
+        "DEEPSEEK_API_KEY",
         "CEREBRAS_API_KEY",
         "MISTRAL_API_KEY",
-        "GROQ_API_KEY",
         "OPENROUTER_API_KEY",
-        "GEMINI_API_KEY",
         "OPENAI_API_KEY",
         "TOGETHER_API_KEY",
-        "DEEPSEEK_API_KEY",
         "ANTHROPIC_API_KEY",
       ];
 
