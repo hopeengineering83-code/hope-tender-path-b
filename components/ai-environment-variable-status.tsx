@@ -13,15 +13,15 @@ import type { AIEnvironmentVariableStatus } from "../lib/ai-environment-readines
  * environment at module scope, and this component renders in the browser.
  */
 export const ENVIRONMENT_VARIABLE_GROUPS = [
+  { key: "gemini", label: "Gemini", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("GEMINI_") },
+  { key: "groq", label: "Groq", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("GROQ_") },
   { key: "zai", label: "Z.ai", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("ZAI_") },
+  { key: "deepseek", label: "DeepSeek", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("DEEPSEEK_") },
   { key: "cerebras", label: "Cerebras", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("CEREBRAS_") },
   { key: "mistral", label: "Mistral", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("MISTRAL_") },
-  { key: "groq", label: "Groq", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("GROQ_") },
   { key: "openrouter", label: "OpenRouter", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("OPENROUTER_") },
-  { key: "gemini", label: "Gemini", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("GEMINI_") },
   { key: "openai", label: "OpenAI", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("OPENAI_") },
   { key: "together", label: "Together", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("TOGETHER_") },
-  { key: "deepseek", label: "DeepSeek", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("DEEPSEEK_") },
   { key: "anthropic", label: "Anthropic", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" && variable.name.startsWith("ANTHROPIC_") },
   { key: "ai-other", label: "Other AI", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ai" },
   { key: "ocr", label: "OCR", matches: (variable: AIEnvironmentVariableStatus) => variable.scope === "ocr" },

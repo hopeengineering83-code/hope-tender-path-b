@@ -5,7 +5,7 @@
 // NoAiProviderReadyError, /api/health separation) accurately reflects the
 // current canonical runtime order, which is owned by the authoritative
 // registry lib/ai-provider-registry.ts (CANONICAL_AI_PROVIDER_ORDER):
-//   Z.ai GLM → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic/Claude
+//   Gemini → Groq → Z.ai GLM → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic/Claude
 // followed by the deterministic draft fallback as the final non-AI fallback.
 
 import { describe, it, before, beforeEach, afterEach } from "node:test";
@@ -27,7 +27,7 @@ import {
 import { CANONICAL_AI_PROVIDER_CHAIN, CANONICAL_AI_PROVIDER_RANK } from "../lib/ai-provider-policy";
 
 const CANONICAL_CHAIN = [
-  "zai", "cerebras", "mistral", "groq", "openrouter", "gemini", "openai", "together", "deepseek", "anthropic",
+  "gemini", "groq", "zai", "deepseek", "cerebras", "mistral", "openrouter", "openai", "together", "anthropic",
 ] as const;
 
 before(() => { resetProviderHealth(); });
@@ -57,7 +57,7 @@ describe("lib/ai-provider-policy.ts mirrors the runtime chain", () => {
     assert.deepEqual([...CANONICAL_AI_PROVIDER_CHAIN], [...CANONICAL_CHAIN]);
   });
 
-  it("CANONICAL_AI_PROVIDER_RANK assigns zai=1 ... anthropic=10", () => {
+  it("CANONICAL_AI_PROVIDER_RANK assigns gemini=1 ... anthropic=10", () => {
     CANONICAL_CHAIN.forEach((p, i) => {
       assert.equal(CANONICAL_AI_PROVIDER_RANK[p], i + 1, `${p} rank should be ${i + 1}`);
     });
@@ -267,9 +267,9 @@ describe("/api/health app/database health remains separate from AI provider heal
 describe("docs/ai-provider-order.md reflects the runtime order", () => {
   const doc = readFileSync("docs/ai-provider-order.md", "utf8");
 
-  it("lists Z.ai GLM as #1 and Cerebras as #2", () => {
-    assert.match(doc, /^1\. Z\.ai GLM/m);
-    assert.match(doc, /^2\. Cerebras/m);
+  it("lists Gemini as #1 and Groq as #2", () => {
+    assert.match(doc, /^1\. Gemini/m);
+    assert.match(doc, /^2\. Groq/m);
   });
 
   it("lists Anthropic / Claude as the tenth (last AI) provider", () => {
@@ -292,8 +292,8 @@ describe("docs/ai-provider-order.md reflects the runtime order", () => {
 describe(".env.example tier labels reflect the runtime order", () => {
   const env = readFileSync(".env.example", "utf8");
 
-  it("header comment lists the canonical automatic order (Z.ai first)", () => {
-    assert.match(env, /Z\.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic/);
+  it("header comment lists the canonical automatic order (Gemini first)", () => {
+    assert.match(env, /Gemini → Groq → Z\.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic/);
   });
 
   it("documents that all 10 providers are automatic", () => {
@@ -314,26 +314,26 @@ describe(".env.example tier labels reflect the runtime order", () => {
 describe("scripts/check-env.mjs tier labels reflect the runtime order", () => {
   const src = readFileSync("scripts/check-env.mjs", "utf8");
 
-  it("ZAI_API_KEY description says Rank 1 automatic", () => {
-    assert.match(src, /ZAI_API_KEY[\s\S]*?Rank 1 automatic/);
+  it("ZAI_API_KEY description says Rank 3 automatic", () => {
+    assert.match(src, /ZAI_API_KEY[\s\S]*?Rank 3 automatic/);
   });
-  it("CEREBRAS_API_KEY description says Rank 2 automatic", () => {
-    assert.match(src, /CEREBRAS_API_KEY[\s\S]*?Rank 2 automatic/);
+  it("CEREBRAS_API_KEY description says Rank 5 automatic", () => {
+    assert.match(src, /CEREBRAS_API_KEY[\s\S]*?Rank 5 automatic/);
   });
-  it("GEMINI_API_KEY description says Rank 6 automatic", () => {
-    assert.match(src, /GEMINI_API_KEY[\s\S]*?Rank 6 automatic/);
+  it("GEMINI_API_KEY description says Rank 1 automatic", () => {
+    assert.match(src, /GEMINI_API_KEY[\s\S]*?Rank 1 automatic/);
   });
-  it("OPENROUTER_API_KEY description says Rank 5 automatic", () => {
-    assert.match(src, /OPENROUTER_API_KEY[\s\S]*?Rank 5 automatic/);
+  it("OPENROUTER_API_KEY description says Rank 7 automatic", () => {
+    assert.match(src, /OPENROUTER_API_KEY[\s\S]*?Rank 7 automatic/);
   });
-  it("OPENAI_API_KEY description says Rank 7 automatic", () => {
-    assert.match(src, /OPENAI_API_KEY[\s\S]*?Rank 7 automatic/);
+  it("OPENAI_API_KEY description says Rank 8 automatic", () => {
+    assert.match(src, /OPENAI_API_KEY[\s\S]*?Rank 8 automatic/);
   });
-  it("GROQ_API_KEY description says Rank 4 automatic", () => {
-    assert.match(src, /GROQ_API_KEY[\s\S]*?Rank 4 automatic/);
+  it("GROQ_API_KEY description says Rank 2 automatic", () => {
+    assert.match(src, /GROQ_API_KEY[\s\S]*?Rank 2 automatic/);
   });
-  it("DEEPSEEK_API_KEY description says Rank 9 automatic", () => {
-    assert.match(src, /DEEPSEEK_API_KEY[\s\S]*?Rank 9 automatic/);
+  it("DEEPSEEK_API_KEY description says Rank 4 automatic", () => {
+    assert.match(src, /DEEPSEEK_API_KEY[\s\S]*?Rank 4 automatic/);
   });
   it("ANTHROPIC_API_KEY description says Rank 10 emergency-only and 'keep Claude last'", () => {
     assert.match(src, /ANTHROPIC_API_KEY[\s\S]*?Rank 10 emergency-only \(last resort\)/);
@@ -343,7 +343,7 @@ describe("scripts/check-env.mjs tier labels reflect the runtime order", () => {
     // Descriptions interpolate the shared CANONICAL_CHAIN constant, so the
     // literal string is defined once and referenced via ${CANONICAL_CHAIN} in
     // each of the 10 provider descriptions.
-    assert.match(src, /const CANONICAL_CHAIN = "Z\.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic \(emergency-only last resort\)"/);
+    assert.match(src, /const CANONICAL_CHAIN = "Gemini → Groq → Z\.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic \(emergency-only last resort\)"/);
     const refs = src.match(/\$\{CANONICAL_CHAIN\}/g);
     assert.ok(refs && refs.length >= 10, `Expected >= 10 references to CANONICAL_CHAIN, got ${refs?.length ?? 0}`);
   });

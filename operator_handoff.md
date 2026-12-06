@@ -45,6 +45,7 @@ Never claim a fix is complete unless the stated tests passed.
 | Owner tool | Branch / PR | Scope | Locked files or areas | Status | Next action |
 |---|---|---|---|---|---|
 | Claude Code | `claude/buildplan-serialization-retry` (draft PR) | Build Plan Serializable transactions retry with jittered backoff (draft and automatic verification); fixes BUILD_PLAN_AUTOMATION_CONFLICT under concurrent tenders | lib/engine/automatic-build-plan.ts (retry wrapper only), lib/engine/build-plan.ts (buildDraftBuildPlan retry wrapper, BUILD_PLAN_RETRY), lib/prisma-write-conflict-retry.ts (jitter option), lib/ai-jobs/auto-finalize-continuation-service.ts (rejection log only) | Draft | Exact-head CI; owner review |
+| ChatGPT | `fix/chatgpt-provider-priority-20261206` | Owner-authorized provider priority and proposal routing | catalog, registry, ai.ts, provider UI/scripts/docs/tests | Draft; CI pending | Independent review and exact-head verification |
 | Claude Code | `claude/service-access-grant` (draft PR) | Revocable tenant-bound read-only service API for HOPE ONE AGENT (ServiceAccessGrant + GET /api/service/v1/tender-status + owner issue/revoke in Settings) | lib/service-access.ts, app/api/service/, app/api/settings/service-grants/, app/dashboard/settings/service-access-panel.tsx, migration 20261113180000_service_access_grants, ServiceAccessGrant bootstrap block in lib/prisma.ts | Draft, not merged | Await Hope's review |
 | Claude Code | `claude/fix-manual-requirement-create` (draft PR) | Manual requirement create/edit no longer write two non-existent TenderRequirement columns (owner-approved 17 Nov) | app/api/tenders/[id]/requirements/route.ts (POST data + audit metadata), app/api/tenders/[id]/requirements/[requirementId]/route.ts (PATCH update + audit metadata), tests/manual-requirement-create-postgres.test.ts | Draft, not merged | Await Hope's review |
 | Claude Code (Fable 5) | `claude/pdf-finalization-safety-fos70j` (PR #1034) | Required-PDF finalization safety: pdf-finalizer rewrite, ZIP required-format hard gate, finalize-pdf route | lib/engine/workflow/pdf-finalizer.ts, download route (zip gate + type=pdf), app/api/tenders/[id]/finalize-pdf/ | Open, CI running | Await Hope's review |
@@ -67,7 +68,7 @@ Never claim a fix is complete unless the stated tests passed.
 
 - Tender-controlled scope only. Never invent tender facts or evidence.
 - Company Vault is factual evidence only; no automatic all-Vault fallback.
-- Provider order: Z.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic last. (This is the canonical order defined in `lib/ai-provider-catalog.cjs` `CANONICAL_AI_PROVIDER_ORDER` — all docs, gates, and UI must match this.)
+- Provider order: Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic last. (This is the canonical order defined in `lib/ai-provider-catalog.cjs` `CANONICAL_AI_PROVIDER_ORDER` — all docs, gates, and UI must match this.)
 - Regex, fallback, partial, legacy, and unpromoted analysis must not unlock generation, export, or Final ZIP.
 - Only promoted `AI_SUCCEEDED` may unlock generation/export after all gates pass.
 - Critical metadata and mandatory requirements need active source file, page, and meaningful quote.
@@ -86,6 +87,20 @@ Never claim a fix is complete unless the stated tests passed.
 - **Fix:** `buildAndVerifyBuildPlan` and `buildDraftBuildPlan` now run their Serializable transactions through `withPrismaWriteConflictRetry` with `BUILD_PLAN_RETRY` (5 attempts, 100/200/300/400 ms nominal waits, each spread over 50%–150%). The transaction bodies, conflict checks and returned codes/messages are unchanged; only P2034 is retried.
 - **Evidence:** after the fix, 64 of 64 runs passed under the same load (two batches of 32). `tests/prisma-write-conflict-retry.test.ts` covers the jitter bounds and the policy; the 16 Build Plan / owner-workflow test files pass (196 tests). `npx tsc --noEmit` and eslint clean.
 - **Not yet explained:** "1 auto-finalized PDF(s) failed canonical validation" in the same test. Seen once in a full local run on `claude/agent-action-service` and once in this PR's CI run 47670655638 (10,192 of 10,193 passed). Not reproduced in 96 single-file runs or 3 further full local runs (10,219 passed each). The generation log of the failing CI run matches a passing run line for line, so the difference arises in validation itself. `runCanonicalValidation` did not say why it rejects a document; it now logs each rejected document with up to 5 validator reasons (`[auto-finalize] canonical validation rejected document(s)`), tested in `tests/auto-finalize-pipeline-behavioral-db.test.ts`, so the next occurrence names the failing check. Not claimed fixed.
+### 2026-12-06 UTC — ChatGPT (combined migration-free repair candidate)
+
+- Branch `fix/chatgpt-tender-repair-consolidated-20261206`, based on exact green #1323 head `a9aa32834e3b4880154e89febccc7116a5c3142c`, incorporating exact reviewed diffs from #1322 (79d548c billing classification), #1325 (4b43964 Analytics status truth), #1326 (c7c3077 bounded diagnostics). All four individual heads passed GitHub comprehensive CI, CodeQL and dependency gates. Combined tree preserves #1323 provider order assertions and #1326 diagnostic request assertions; eight non-overlapping file blobs copied unchanged from their respective green heads. No schema, grants, production configuration or credentials changed. Combined exact-head CI and independent review still required. Do not merge overlapping source PRs separately after this candidate; retain their history. Rollback: revert isolated combined release after verification.
+
+### 2026-12-06 UTC — ChatGPT (PR #1323 exact-head CI follow-up)
+
+- CI job 146101591128 on `4d00d18` ran 10,190 tests: 10,188 passed, 2 failed, no skipped or cancelled. Both failures assert the superseded provider order/rank. Source checks and exact-order assertions retained; expected chain and DeepSeek rank 4 updated in `tests/ai-provider-health.test.ts` and `tests/deepseek-provider-visibility.test.ts`. No runtime behavior or migrations changed by this follow-up. New exact-head CI and independent review required; merge status pending. Rollback: revert follow-up on feature branch only.
+
+### 2026-12-06 UTC — ChatGPT (direct provider order implementation)
+
+- Base `c10a373fbde2d9ece55b18f18a78dbca79f11a56`, owner directive #1156 comment 7458177230; branch `fix/chatgpt-provider-priority-20261206`.
+- New catalog order: Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic. Registry ranks derive from it. Both proposal generation paths iterate it; existing adapters, tool-use, provenance and fallback sentinel retained. Section attribution derives from current results.
+- Provider-related code, docs and tests only; no migrations, credentials, grant or production changes. Billing PR #1322 separate; reconcile handoff-only overlap before merge. Tests and independent review pending. Rollback: close unmerged PR or revert reviewed changes after release.
+
 
 ### 2026-12-05 UTC — Claude Code (service grant: every active grant stays listed — Codex P2 on #1311)
 

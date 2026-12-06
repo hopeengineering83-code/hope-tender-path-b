@@ -35,9 +35,7 @@ export type AiProviderName =
 // The canonical automatic provider order. The single literal lives in the
 // plain-CJS catalog (lib/ai-provider-catalog.cjs) so build-time scripts
 // (next.config.js, scripts/check-env.mjs) consume the SAME order without any
-// duplication. Currently-working tier first (zai → cerebras → mistral → groq →
-// openrouter), remaining supported providers after OpenRouter in the required
-// order (gemini → openai → together → deepseek → anthropic).
+// duplication. The owner-authorized order lives in the shared catalog.
 export const CANONICAL_AI_PROVIDER_ORDER: readonly AiProviderName[] = CATALOG_ORDER;
 
 export type AiUseCase = "default" | "extraction" | "proposal" | "validation" | "fast" | "reasoning";
@@ -125,13 +123,13 @@ const ANALYSIS_TIMEOUT_MS = 45_000;
 
 const FALLBACK_RETRY: ProviderRetryPolicy = { maxRetries: 0, retryOnAuth: false, retryOnBilling: false };
 
-// The authoritative registry. Order in this array is irrelevant — rank governs
-// the canonical sequence — but it is kept in canonical order for readability.
+// The authoritative registry. Metadata object order is independent of routing;
+// ranks derive directly from the shared catalog.
 const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   zai: {
     provider: "zai",
     displayName: "Z.ai GLM",
-    rank: 1,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("zai") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.zai,
       baseUrl: "ZAI_BASE_URL",
@@ -159,7 +157,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   cerebras: {
     provider: "cerebras",
     displayName: "Cerebras",
-    rank: 2,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("cerebras") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.cerebras,
       baseUrl: "CEREBRAS_BASE_URL",
@@ -185,7 +183,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   mistral: {
     provider: "mistral",
     displayName: "Mistral",
-    rank: 3,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("mistral") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.mistral,
       baseUrl: "MISTRAL_BASE_URL",
@@ -209,7 +207,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   groq: {
     provider: "groq",
     displayName: "Groq",
-    rank: 4,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("groq") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.groq,
       baseUrl: "GROQ_BASE_URL",
@@ -233,7 +231,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   openrouter: {
     provider: "openrouter",
     displayName: "OpenRouter",
-    rank: 5,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("openrouter") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.openrouter,
       baseUrl: "OPENROUTER_BASE_URL",
@@ -259,7 +257,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   gemini: {
     provider: "gemini",
     displayName: "Gemini",
-    rank: 6,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("gemini") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.gemini,
       proposalModel: "GEMINI_MODEL",
@@ -282,7 +280,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   openai: {
     provider: "openai",
     displayName: "OpenAI",
-    rank: 7,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("openai") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.openai,
       baseUrl: "OPENAI_BASE_URL",
@@ -306,7 +304,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   together: {
     provider: "together",
     displayName: "Together",
-    rank: 8,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("together") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.together,
       baseUrl: "TOGETHER_BASE_URL",
@@ -330,7 +328,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   deepseek: {
     provider: "deepseek",
     displayName: "DeepSeek",
-    rank: 9,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("deepseek") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.deepseek,
       apiKeyAliases: ["DEEP_SEEK_API_KEY", "DEEPSEEK_KEY"],
@@ -355,7 +353,7 @@ const REGISTRY: Readonly<Record<AiProviderName, ProviderRegistryEntry>> = {
   anthropic: {
     provider: "anthropic",
     displayName: "Anthropic / Claude",
-    rank: 10,
+    rank: CANONICAL_AI_PROVIDER_ORDER.indexOf("anthropic") + 1,
     env: {
       apiKey: PROVIDER_API_KEY_ENV.anthropic,
       proposalModel: "ANTHROPIC_PROPOSAL_MODELS",
@@ -539,7 +537,7 @@ const ZAI_GENERAL_BASE_URL = "https://api.z.ai/api/paas/v4";
  * copy of a third party's model list is a second authority on a question only
  * the provider can answer, and it goes stale the moment they ship a model. It
  * did: when the operator configured the current `glm-4.7-flash` family, the
- * allowlist rejected it as MODEL_UNSUPPORTED and rank-1 Z.ai was skipped
+ * allowlist rejected it as MODEL_UNSUPPORTED and Z.ai was skipped
  * before it ever made a request — every call silently fell through to
  * Cerebras, with no error anywhere because the skip was "safe".
  *
@@ -592,7 +590,7 @@ export function resolveZaiConfiguration(
   // Beyond this point the configuration is well-formed, so the provider is the
   // authority on whether the key may use the model. If it may not, Z.ai answers
   // with an error that classifyAiError() turns into MODEL_UNAVAILABLE (or AUTH,
-  // RATE_LIMIT, PROVIDER_ERROR…) and the chain falls through to rank 2 with a
+  // RATE_LIMIT, PROVIDER_ERROR…) and the chain falls through to the next eligible provider with a
   // recorded reason — rather than the provider being skipped silently here.
 
   return { valid: true, reason: "OK", safeMessage: "Z.ai configuration is valid.", baseUrl, model, planType, useCase };

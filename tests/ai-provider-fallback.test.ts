@@ -133,7 +133,7 @@ describe("isAIEnabled — 8-provider awareness", () => {
     assert.equal(isAIConfigured(), false);
   });
 
-  it("returns TRUE when ONLY ZAI is set (Z.ai is now automatic rank 1)", async () => {
+  it("returns TRUE when ONLY ZAI is set (Z.ai is now automatic rank 3)", async () => {
     // Delete ALL other provider keys
     delete process.env.ANTHROPIC_API_KEY;
     delete process.env.GEMINI_API_KEY;
@@ -144,10 +144,10 @@ describe("isAIEnabled — 8-provider awareness", () => {
     delete process.env.CEREBRAS_API_KEY;
     delete process.env.MISTRAL_API_KEY;
     delete process.env.TOGETHER_API_KEY;
-    // Set ONLY ZAI — it is now automatic rank 1
+    // Set ONLY ZAI — it is now automatic rank 3
     process.env.ZAI_API_KEY = "zai-test-key";
     const { isAIConfigured } = await import("../lib/env-check");
-    assert.equal(isAIConfigured(), true, "Z.ai is automatic rank 1 and MUST satisfy isAIConfigured");
+    assert.equal(isAIConfigured(), true, "Z.ai is automatic rank 3 and MUST satisfy isAIConfigured");
   });
 
   it("returns TRUE when ANY of the 10 providers is set", async () => {
@@ -162,7 +162,7 @@ describe("isAIEnabled — 8-provider awareness", () => {
     delete process.env.TOGETHER_API_KEY;
     process.env.MISTRAL_API_KEY = "mistral-test-key";
     const { isAIConfigured } = await import("../lib/env-check");
-    assert.equal(isAIConfigured(), true, "Mistral is automatic rank 3 and MUST satisfy isAIConfigured");
+    assert.equal(isAIConfigured(), true, "Mistral is automatic rank 6 and MUST satisfy isAIConfigured");
   });
 });
 
@@ -211,7 +211,7 @@ describe("check-env.mjs — 10-provider automatic policy alignment", () => {
   it("includes all provider keys in the env-check descriptions (all 10 providers documented)", async () => {
     const { readFile } = await import("node:fs/promises");
     const src = await readFile(new URL("../scripts/check-env.mjs", import.meta.url), "utf8");
-    for (const key of ["ZAI_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY"]) {
+    for (const key of ["GEMINI_API_KEY", "GROQ_API_KEY", "ZAI_API_KEY", "DEEPSEEK_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "ANTHROPIC_API_KEY"]) {
       assert.match(src, new RegExp(key));
     }
   });
@@ -226,8 +226,8 @@ describe("check-env.mjs — 10-provider automatic policy alignment", () => {
     // The catalog has all 10 providers in canonical order.
     const { AI_PROVIDER_API_KEY_ENVS } = await import("../lib/ai-provider-catalog.cjs");
     assert.deepEqual(AI_PROVIDER_API_KEY_ENVS, [
-      "ZAI_API_KEY", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY",
-      "GEMINI_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY",
+      "GEMINI_API_KEY", "GROQ_API_KEY", "ZAI_API_KEY", "DEEPSEEK_API_KEY", "CEREBRAS_API_KEY",
+      "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "TOGETHER_API_KEY", "ANTHROPIC_API_KEY",
     ]);
   });
 
