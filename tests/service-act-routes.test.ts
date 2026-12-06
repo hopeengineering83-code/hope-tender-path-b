@@ -26,8 +26,8 @@ describe("service act routes: what a full-access grant may reach", () => {
       ["POST", `/api/tenders/${TENDER}/generate`], ["POST", `/api/tenders/${TENDER}/validate`],
       ["GET", `/api/tenders/${TENDER}/export-readiness`], ["GET", `/api/tenders/${TENDER}/download`],
       ["DELETE", `/api/tenders/${TENDER}/files/abc123`], ["PATCH", `/api/tenders/${TENDER}/requirements/r1`],
-      ["POST", "/api/upload"], ["GET", "/api/company"], ["POST", "/api/company/documents"],
-      ["PATCH", "/api/company/projects/p1"], ["GET", "/api/ai-jobs"], ["GET", "/api/ai-jobs/j1"],
+      ["POST", "/api/upload"], ["GET", "/api/company"], ["GET", "/api/company/documents"],
+      ["GET", "/api/company/projects/p1"], ["GET", "/api/ai-jobs"], ["GET", "/api/ai-jobs/j1"],
       ["POST", "/api/ai-jobs/j1/recover"], ["GET", "/api/jobs/j1"], ["GET", "/api/search"],
       ["GET", "/api/notifications"], ["GET", "/api/documents"],
     ];
@@ -40,6 +40,13 @@ describe("service act routes: what a full-access grant may reach", () => {
     const refused: Array<[string, string]> = [
       ["DELETE", `/api/tenders/${TENDER}`],                          // deleting a whole tender
       ["DELETE", "/api/company/documents/d1"], ["DELETE", "/api/company/projects/p1"],   // Company Vault records
+      // Codex P1 on #1320: Company routes that hard-delete, bulk-delete or mark records REVIEWED (the owner's
+      // attestation) are reached by POST/PATCH too, so the grant only READS the Vault (documents: /api/upload).
+      ["POST", "/api/company/cleanup-support-imports"], ["DELETE", "/api/company/experts/batch"],
+      ["PATCH", "/api/company/experts/batch"], ["PATCH", "/api/company/projects/batch"],
+      ["PATCH", "/api/company/experts/e1"], ["PUT", "/api/company/projects/p1"], ["POST", "/api/company/experts"],
+      ["POST", "/api/company/reimport"], ["POST", "/api/company/knowledge/repair"], ["PUT", "/api/company"],
+      ["POST", "/api/company/plan-b-import/finalize"], ["POST", "/api/company/documents/d1"],
       ["POST", "/api/settings/service-grants"], ["GET", "/api/settings/service-grants"],
       ["DELETE", "/api/settings/service-grants/g1"], ["POST", "/api/settings/password"],
       ["POST", "/api/auth/login"], ["POST", "/api/auth/logout"], ["GET", "/api/users"], ["PATCH", "/api/users/u1"],

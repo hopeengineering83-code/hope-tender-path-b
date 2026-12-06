@@ -38,7 +38,9 @@ can do"*, and, asked how ChatGPT should handle the two manual stages, chose **"C
 - Every fail-closed gate stays in force for the delegate exactly as for the browser: extraction quality, critical
   metadata, source provenance, Build Plan, generation eligibility, validation, final ZIP integrity, tenant isolation.
 - Never reachable with a grant: accounts, sign-in, settings (grants included — a grant cannot issue grants), admin,
-  AI provider keys, cron and internal routes, deleting a whole tender, deleting Company Vault records.
+  AI provider keys, cron and internal routes, deleting a whole tender. The Company Vault is read-only for the
+  delegate except adding documents through the secure upload: editing, approving (REVIEWED is the owner's own
+  attestation) and deleting Vault records stay with the owner.
 - The owner revokes the grant in Settings at any time; it also expires (at most 90 days).
 - Sending a finished proposal to the client is done by HOPE ONE AGENT (from the owner's Gmail), not by the Tender
   App; the owner chose that ChatGPT may send on its own. The "final owner approval before submission" interruption

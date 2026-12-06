@@ -66,7 +66,8 @@ AGENT, and ChatGPT through it, acts as the owner on the routes in `lib/service-a
 AI Analyze and Run Engine ("ChatGPT decides itself", owner decision recorded in `OWNER_AUTOMATION_CONTRACT.md`).
 That is an authorized caller clicking, not an automatic stage: the manual-authority checks below still apply and
 still record the owner as `actorUserId`. Do not remove that grant path, and do not widen it to settings, grants,
-accounts, keys, cron, internal routes, tender deletion or Company Vault deletion.
+accounts, keys, cron, internal routes, tender deletion, or editing, approving or deleting Company Vault records
+(the grant reads the Vault and adds documents through the secure upload only).
 
 **Do not "fix" AI Analyze or Run Engine into automatic stages.** Earlier revisions
 of this section described them as server-owned and non-mandatory, which

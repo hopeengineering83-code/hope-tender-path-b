@@ -4,8 +4,9 @@
 //   - read-only: the minimal status of THIS account's tenders (titles, references, stages,
 //     deadlines, job states); never client details, pricing, files or documents; changes nothing;
 //   - full access (owner decision 6 Dec 2026): acts as this account on the tender workflow — create
-//     and edit tenders, add files, AI Analyze, Run Engine, generation, export and the ZIP — never
-//     settings, grants, accounts, keys, deleting a tender or deleting Company Vault records.
+//     and edit tenders, add files, AI Analyze, Run Engine, generation, export and the ZIP; reads the
+//     Company Vault and adds documents to it — never settings, grants, accounts, keys, deleting a
+//     tender, or editing, approving or deleting Company Vault records.
 // The token is shown once.
 import { useCallback, useEffect, useState } from "react";
 
@@ -81,8 +82,9 @@ export default function ServiceAccessPanel() {
         <p className="mt-1 text-sm text-slate-600">
           <strong>Full access:</strong> HOPE ONE AGENT and ChatGPT act as you on the tender workflow: create and edit
           tenders, add files, run AI Analyze and Run Engine, generate, validate and export proposals and download the
-          ZIP. They can never change settings, grants, accounts or keys, delete a tender or delete Company Vault
-          records. Every change they make is recorded in the audit log.
+          ZIP. They read the Company Vault and can add documents to it, but never edit, approve or delete Vault
+          records, change settings, grants, accounts or keys, or delete a tender. Every change they make is recorded
+          in the audit log.
         </p>
         <p className="mt-1 text-sm text-slate-600">Grants expire (at most 90 days) and can be revoked at any time.</p>
       </div>

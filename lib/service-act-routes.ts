@@ -12,8 +12,12 @@
 //   - accounts, sign-in, sessions, users, settings (service grants included: a grant can never
 //     issue, list or revoke grants), admin, audit, analytics, system, AI provider keys and runtime,
 //     cron, internal worker and dispatch routes;
-//   - deleting a whole tender (DELETE /api/tenders/{id}) and deleting Company Vault records
-//     (DELETE under /api/company): irreversible, and kept for the owner in the Tender App itself.
+//   - deleting a whole tender (DELETE /api/tenders/{id});
+//   - changing the Company Vault other than adding documents through the secure upload: its routes
+//     can hard-delete records (POST /api/company/cleanup-support-imports), bulk soft-delete them
+//     (DELETE .../batch) and mark them REVIEWED, which is the owner's own attestation (PATCH
+//     .../batch, PATCH .../{id}). A verb rule cannot tell an edit from an approval or a cleanup, so
+//     the grant READS the Vault and adds documents only (Codex P1 on PR #1320).
 
 export const SERVICE_ACT_ROUTE_HEADER = "x-hope-service-act";
 export const SERVICE_ACT_SCOPE = "tenders:act";
@@ -22,7 +26,7 @@ const ID = "[A-Za-z0-9_-]{1,64}";
 type Rule = { pattern: RegExp; methods: ReadonlySet<string> };
 
 const READ = new Set(["GET"]);
-const WRITE = new Set(["GET", "POST", "PATCH", "PUT"]);
+const WRITE = new Set(["GET", "POST", "PATCH", "PUT"]);   // a tender itself: read and edit, never delete
 const ANY = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
 
 const RULES: readonly Rule[] = [
@@ -36,9 +40,9 @@ const RULES: readonly Rule[] = [
   { pattern: new RegExp(`^/api/tenders/${ID}/[A-Za-z0-9_./-]{1,200}$`), methods: ANY },
   // Tender and Company Vault uploads (the canonical secure upload route).
   { pattern: /^\/api\/upload$/, methods: new Set(["POST"]) },
-  // Company Vault and brand assets: read, add and edit; deleting stays with the owner.
-  { pattern: /^\/api\/company$/, methods: WRITE },
-  { pattern: /^\/api\/company\/[A-Za-z0-9_./-]{1,200}$/, methods: WRITE },
+  // Company Vault and brand assets: read only (documents are added through /api/upload above).
+  { pattern: /^\/api\/company$/, methods: READ },
+  { pattern: /^\/api\/company\/[A-Za-z0-9_./-]{1,200}$/, methods: READ },
   // Job progress (status only; the worker's run-next and dispatch routes are excluded).
   { pattern: /^\/api\/ai-jobs$/, methods: READ },
   { pattern: new RegExp(`^/api/ai-jobs/${ID}$`), methods: READ },

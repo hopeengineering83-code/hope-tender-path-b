@@ -18,7 +18,7 @@
 //     and, through it, ChatGPT) acts AS the owner on the tender workflow routes listed in
 //     lib/service-act-routes.ts, with the owner's role, including AI Analyze and Run Engine.
 //     Accounts, settings (grants included), admin, keys, cron and internal routes, deleting a whole
-//     tender and deleting Company Vault records stay unreachable. Every mutating call is audited
+//     tender and changing Company Vault records (the Vault is read, documents added by upload) stay unreachable. Every mutating call is audited
 //     (SERVICE_GRANT_ACT). Issued separately, at most SERVICE_GRANT_MAX_ACTIVE_ACT_PER_USER at a time.
 import { Prisma } from "@prisma/client";
 import { createHash, randomBytes } from "crypto";
