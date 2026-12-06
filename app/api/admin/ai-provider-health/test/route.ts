@@ -24,6 +24,7 @@ import {
   readProviderKey,
 } from "@/lib/ai-provider-registry";
 import { PER_PROVIDER_TIMEOUT_MS, ANTHROPIC_TIMEOUT_MS, GEMINI_TIMEOUT_MS } from "@/lib/timeout-config";
+import { runProviderDiagnosticBatch, withDiagnosticTimeout } from "@/lib/provider-diagnostic-budget";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -84,20 +85,6 @@ Respond ONLY with valid JSON.
 
 const GENERATION_PROMPT = "Write a 2-paragraph professional introduction for a proposal responding to the Alpha Bridge Construction project. Mention our 25 years of experience.";
 
-class ProviderTester {
-  provider: AiProviderName;
-  capability: "ping" | "analysis" | "generation";
-
-  constructor(provider: AiProviderName, capability: "ping" | "analysis" | "generation" = "ping") {
-    this.provider = provider;
-    this.capability = capability;
-  }
-
-  async run(): Promise<ProviderTestResult> {
-    return testProvider(this.provider, this.capability);
-  }
-}
-
 // SECURITY (audit H-9): use the unified redactor from lib/sanitize-error.ts.
 // The previous inline redactMessage() was one of 5 divergent implementations
 // and missed several provider key prefixes (csk_, vcp_, etc.).
@@ -108,24 +95,10 @@ function redactMessage(message: string | null | undefined): string {
     .slice(0, 300);
 }
 
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Request timed out after ${ms}ms`)), ms);
-  });
-  try {
-    const result = await Promise.race([promise, timeout]);
-    clearTimeout(timer!);
-    return result;
-  } catch (err) {
-    clearTimeout(timer!);
-    throw err;
-  }
-}
-
 async function testProvider(
   provider: AiProviderName,
-  capability: "ping" | "analysis" | "generation"
+  capability: "ping" | "analysis" | "generation",
+  budgetMs: number,
 ): Promise<ProviderTestResult> {
   if (!isProviderConfigured(provider)) return { provider, capability, status: "not_configured", model: "", durationMs: 0 };
   if (isProviderCooledDown(provider)) return { provider, capability, status: "skipped_cooldown", model: "", durationMs: 0 };
@@ -153,18 +126,19 @@ async function testProvider(
       const { GoogleGenerativeAI } = require("@google/generative-ai");
       const client = new GoogleGenerativeAI(getGeminiApiKey()!);
       const m = client.getGenerativeModel({ model });
-      const res: any = await withTimeout(
-        m.generateContent({
+      const timeoutMs = Math.min(GEMINI_TIMEOUT_MS, budgetMs);
+      resultText = await withDiagnosticTimeout(timeoutMs, async signal => {
+        const res = await m.generateContent({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: { maxOutputTokens: maxTokens }
-        }),
-        GEMINI_TIMEOUT_MS
-      );
-      resultText = res.response.text();
+        }, { signal, timeout: timeoutMs });
+        return res.response.text();
+      });
     } else if (provider === "anthropic") {
       model = process.env.ANTHROPIC_PROPOSAL_MODELS?.split(",")[0]?.trim() || "claude-3-5-haiku-latest";
-      const res: any = await withTimeout(
-        fetch("https://api.anthropic.com/v1/messages", {
+      resultText = await withDiagnosticTimeout(Math.min(ANTHROPIC_TIMEOUT_MS, budgetMs), async signal => {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          signal,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -176,12 +150,11 @@ async function testProvider(
             max_tokens: maxTokens,
             messages: [{ role: "user", content: prompt }],
           }),
-        }),
-        ANTHROPIC_TIMEOUT_MS
-      );
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
-      const data = await res.json();
-      resultText = data.content[0].text;
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+        const data = await res.json();
+        return data.content[0].text;
+      });
     } else {
       // OpenAI-compatible providers (zai, cerebras, mistral, groq, openrouter,
       // openai, together, deepseek) — all config derived from the registry.
@@ -196,8 +169,14 @@ async function testProvider(
       }
       // Cerebras requires max_completion_tokens instead of max_tokens.
       const tokenParam = entry.requestFormat === "cerebras" ? "max_completion_tokens" : "max_tokens";
-      const res: any = await withTimeout(
-        fetch(`${url}/chat/completions`, {
+      // Z.ai may need longer than the old 3-second generic diagnostic cap.
+      // This does not change the production analysis/generation deadline.
+      const configuredTimeout = provider === "zai"
+        ? Math.max(PER_PROVIDER_TIMEOUT_MS, 8_000)
+        : PER_PROVIDER_TIMEOUT_MS;
+      resultText = await withDiagnosticTimeout(Math.min(configuredTimeout, budgetMs), async signal => {
+        const res = await fetch(`${url}/chat/completions`, {
+          signal,
           method: "POST",
           headers,
           body: JSON.stringify({
@@ -206,12 +185,11 @@ async function testProvider(
             [tokenParam]: maxTokens,
             temperature: 0,
           }),
-        }),
-        PER_PROVIDER_TIMEOUT_MS
-      );
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
-      const data = await res.json();
-      resultText = data.choices[0].message.content;
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+        const data = await res.json();
+        return data.choices[0].message.content;
+      });
     }
 
     let structuredOutput: any = null;
@@ -281,14 +259,14 @@ export async function GET(req: Request) {
   const onlyProvider = url.searchParams.get("provider") as AiProviderName | null;
   const capability = (url.searchParams.get("capability") || "ping") as "ping" | "analysis" | "generation";
 
-  const PROVIDERS: readonly AiProviderName[] = CANONICAL_AI_PROVIDER_ORDER;
-  const testers = PROVIDERS.map(p => new ProviderTester(p, capability));
-  const results: ProviderTestResult[] = [];
-
-  for (const tester of testers) {
-    if (onlyProvider && tester.provider !== onlyProvider) continue;
-    results.push(await tester.run());
+  if (onlyProvider && !CANONICAL_AI_PROVIDER_ORDER.includes(onlyProvider)) {
+    return NextResponse.json({ error: "Unknown provider" }, { status: 400 });
   }
+  if (!["ping", "analysis", "generation"].includes(capability)) {
+    return NextResponse.json({ error: "Unknown diagnostic capability" }, { status: 400 });
+  }
+  const providers = onlyProvider ? [onlyProvider] : CANONICAL_AI_PROVIDER_ORDER;
+  const results = await runProviderDiagnosticBatch(providers, (p, budget) => testProvider(p, capability, budget));
 
   await logAction({
     userId: actor.id,
@@ -328,11 +306,14 @@ export async function POST(req: Request) {
   // chain (the AIHealthTestButton action). With a provider, test just that one.
   // Both shapes return { results, summary } so the operator UI renders the grid
   // and the per-instance "recorded a successful response" state is updated.
-  const providers: readonly AiProviderName[] = provider ? [provider] : CANONICAL_AI_PROVIDER_ORDER;
-  const results: ProviderTestResult[] = [];
-  for (const p of providers) {
-    results.push(await testProvider(p, capability));
+  if (provider && !CANONICAL_AI_PROVIDER_ORDER.includes(provider)) {
+    return NextResponse.json({ error: "Unknown provider" }, { status: 400 });
   }
+  if (!["ping", "analysis", "generation"].includes(capability)) {
+    return NextResponse.json({ error: "Unknown diagnostic capability" }, { status: 400 });
+  }
+  const providers: readonly AiProviderName[] = provider ? [provider] : CANONICAL_AI_PROVIDER_ORDER;
+  const results = await runProviderDiagnosticBatch(providers, (p, budget) => testProvider(p, capability, budget));
   const summary = summarizeResults(results);
 
   await logAction({

@@ -79,6 +79,10 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-06 UTC — ChatGPT (bounded operator provider diagnostics)
+
+- Branch `fix/chatgpt-provider-diagnostic-budget-20261206`, base `c10a373`; admin provider test route, dedicated diagnostic helper and two test files only. Operator-triggered tests use groups of at most four, 24-second aggregate outbound budget, ordered results and abortable response-body reads. Z.ai diagnostic floor 8s, capped by group budget; production AI routing and runtime budgets unchanged. Exact-head CI and independent review pending. No migration or account changes. Rollback: revert isolated patch. Coordinate source-test and handoff overlap with #1323.
+
 ### 2026-12-05 UTC — Claude Code (service grant: every active grant stays listed — Codex P2 on #1311)
 
 - **Branch / PR:** `claude/service-access-grant` / PR #1311, on the owner's integration head `b1d5763` (main `5247f24` + #1311).
