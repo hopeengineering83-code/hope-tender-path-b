@@ -230,6 +230,7 @@ describe("full-access service grant (real PostgreSQL)", () => {
     assert.equal(mine.body.tenderId, tenders.Mine);
     // Codex P1 on #1320: an address counts as the tender's only when it is written in an active source file.
     assert.deepEqual(mine.body.submissionEmailsInSource, []);
+    assert.equal(mine.body.automaticEmailSubmissionSourceVerified, false, "stored facts do not authorize a send");
     // Codex P2 on #1320: a longer address that merely contains the stored one is a different address.
     const file = await prisma.tenderFile.create({ data: {
       tenderId: tenders.Mine, fileName: "rfp.pdf", originalFileName: "Invented RFP.pdf", mimeType: "application/pdf",
@@ -247,6 +248,7 @@ describe("full-access service grant (real PostgreSQL)", () => {
       extractedText: "Submit the proposal to BIDS@invented-client.test before the deadline." } });
     mine = await call(tenders.Mine);
     assert.deepEqual(mine.body.submissionEmailsInSource.map((e: string) => e.toLowerCase()), ["bids@invented-client.test"]);
+    assert.equal(mine.body.automaticEmailSubmissionSourceVerified, false, "an email address alone does not authorize a send");
     await prisma.tenderFile.update({ where: { id: file.id }, data: { deletionStatus: "DELETED" } });
     mine = await call(tenders.Mine);
     assert.deepEqual(mine.body.submissionEmailsInSource, [], "a deleted file is not the tender's source");

@@ -81,6 +81,10 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-06 UTC — ChatGPT (unattended submission source proof)
+
+- Isolated follow-up to #1320/#1324 at `8d73ea5`. Submission facts now report a conservative active-document-only boolean requiring explicit labeled Email method, designated recipient set, matching explicit zoned deadline and no detected conflicting instructions. No general drafting-parser or metadata override changes. Unrecognized formats require human review. Added source proof unit cases and route assertions; exact-head CI not yet run. Companion Agent branch must require this boolean before automated sending; no real email sent.
+
 ### 2026-12-06 UTC — ChatGPT (service grant integrity-audit follow-up)
 
 - Branch `fix/chatgpt-service-rate-guard-audit-1320`, base `2567c98e7b764d224de5dbdb637206c88b60f66d` (PR #1320); exact CI job 146095141892 failed on stale getSession() source assertion.
