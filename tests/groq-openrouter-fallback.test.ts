@@ -100,9 +100,10 @@ describe("canonical provider wiring", () => {
 
   it("groq and openrouter are part of the registry-derived chain", () => {
     // The chain is derived from CANONICAL_AI_PROVIDER_ORDER (no PROVIDER_CHAINS
-    // literal map). The dedicated tail fallback helper remains.
+    // literal map). Proposal generation uses the same canonical iterator.
     assert.match(source, /CANONICAL_AI_PROVIDER_ORDER/);
-    assert.match(source, /tryTailFallbackProviders/);
+    assert.match(source, /provider === "groq"/);
+    assert.match(source, /provider === "openrouter"/);
   });
 
   it("includes provider keys in the no-provider error", () => {
