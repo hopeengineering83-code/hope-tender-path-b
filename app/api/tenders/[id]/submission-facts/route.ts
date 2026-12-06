@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRoleOrRespond } from "../../../../../lib/auth";
 import { getEffectiveTenderFacts, type EffectiveTenderFactEntry } from "../../../../../lib/engine/effective-tender-facts";
 import { prisma, prismaReady } from "../../../../../lib/prisma";
-import { sourceStatedEmails } from "../../../../../lib/engine/source-stated-emails";
+import { sourceStatedEmails, automaticEmailSubmissionProof } from "../../../../../lib/engine/source-stated-emails";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +46,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     submissionMethod: effective.submissionMethod,
     submissionEmails: effective.submissionEmails,
     submissionEmailsInSource,
+    automaticEmailSubmissionSourceVerified: automaticEmailSubmissionProof(sourceText, effective),
     submissionEmailSubject: effective.submissionEmailSubject,
     submissionAddress: effective.submissionAddress,
     physicalSubmissionRequired: effective.physicalSubmissionRequired,
