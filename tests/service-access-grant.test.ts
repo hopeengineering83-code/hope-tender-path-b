@@ -36,10 +36,19 @@ describe("service access tokens", () => {
 });
 
 describe("grant creation input", () => {
-  it("defaults to 30 days and caps at 90", () => {
-    assert.deepEqual(parseGrantCreateInput({}), { ok: true, value: { label: null, days: SERVICE_GRANT_DEFAULT_DAYS } });
+  it("defaults to 30 days and read-only, and caps at 90", () => {
+    assert.deepEqual(parseGrantCreateInput({}),
+                     { ok: true, value: { label: null, days: SERVICE_GRANT_DEFAULT_DAYS, scope: "tenders:status:read" } });
     assert.deepEqual(parseGrantCreateInput({ label: "  HOPE ONE AGENT ", days: 90 }),
-                     { ok: true, value: { label: "HOPE ONE AGENT", days: SERVICE_GRANT_MAX_DAYS } });
+                     { ok: true, value: { label: "HOPE ONE AGENT", days: SERVICE_GRANT_MAX_DAYS, scope: "tenders:status:read" } });
+  });
+
+  it("issues a full-access grant only when asked for by its exact scope (owner decision 6 Dec 2026)", () => {
+    assert.deepEqual(parseGrantCreateInput({ scope: "tenders:act" }),
+                     { ok: true, value: { label: null, days: SERVICE_GRANT_DEFAULT_DAYS, scope: "tenders:act" } });
+    for (const bad of [{ scope: "TENDERS:ACT" }, { scope: "tenders:act " }, { scope: ["tenders:act"] }, { scope: null }]) {
+      assert.equal(parseGrantCreateInput(bad).ok, false, JSON.stringify(bad));
+    }
   });
 
   it("rejects anything else", () => {

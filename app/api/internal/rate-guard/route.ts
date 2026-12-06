@@ -13,6 +13,7 @@ const GUARDED_ROUTE = /^\/api\/tenders\/[^/?]+\/(ai-analyze|generate)$/;
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
   "content-type",
+  "authorization",
   "cookie",
   "origin",
   "referer",

@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
-import { cookies } from "next/headers";
+import * as nextHeaders from "next/headers";
+import { presentsServiceGrant } from "./service-act-routes";
 import { prisma, prismaReady } from "./prisma";
 import { logger } from "./observability";
 
@@ -50,7 +51,7 @@ function verifyToken(token: string): SessionPayload | null {
   }
 }
 
-async function deleteCookieSession(store: Awaited<ReturnType<typeof cookies>>): Promise<void> {
+async function deleteCookieSession(store: Awaited<ReturnType<typeof nextHeaders.cookies>>): Promise<void> {
   const existing = store.get(SESSION_COOKIE)?.value;
   if (!existing) return;
   try {
@@ -80,7 +81,7 @@ async function deleteCookieSession(store: Awaited<ReturnType<typeof cookies>>): 
 
 export async function createSession(userId: string) {
   await prismaReady;
-  const store = await cookies();
+  const store = await nextHeaders.cookies();
   await deleteCookieSession(store);
 
   const { token, expiresAt } = makeToken(userId);
@@ -97,8 +98,27 @@ export async function createSession(userId: string) {
   });
 }
 
+/** This request's headers, or null where there are none (outside a request, or a test double). */
+async function requestHeaders(): Promise<Headers | null> {
+  const read = (nextHeaders as { headers?: () => Promise<Headers> | Headers }).headers;
+  if (typeof read !== "function") return null;
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
+}
+
 export async function getSession(): Promise<string | null> {
-  const store = await cookies();
+  // A full-access service grant (owner decision 6 Dec 2026; lib/service-access.ts) acts as its
+  // owner on the routes in lib/service-act-routes.ts. A request presenting "Bearer hsa_…" is
+  // answered by the grant alone: it never falls back to a browser cookie.
+  const incoming = await requestHeaders();
+  if (incoming && presentsServiceGrant(incoming.get("authorization"))) {
+    const { serviceActUserId } = await import("./service-access");
+    return serviceActUserId(incoming);
+  }
+  const store = await nextHeaders.cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
@@ -144,7 +164,7 @@ export async function getSession(): Promise<string | null> {
 
 export async function destroySession() {
   await prismaReady;
-  const store = await cookies();
+  const store = await nextHeaders.cookies();
   await deleteCookieSession(store);
   store.delete(SESSION_COOKIE);
 }

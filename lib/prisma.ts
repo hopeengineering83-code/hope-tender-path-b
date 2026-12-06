@@ -1090,9 +1090,10 @@ export async function bootstrap(client: PrismaClient): Promise<void> {
     "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
 
-  // Revocable, tenant-bound, read-only service access (lib/service-access.ts). Mirrors migration
-  // 20261113180000_service_access_grants exactly, CHECK constraints included, so a bootstrapped
-  // database refuses the same unknown audiences/scopes, malformed hashes and over-long lifetimes.
+  // Revocable, tenant-bound service access (lib/service-access.ts). Mirrors migrations
+  // 20261113180000_service_access_grants and 20261206090000_service_access_act_scope exactly,
+  // CHECK constraints included, so a bootstrapped database refuses the same unknown
+  // audiences/scopes, malformed hashes and over-long lifetimes.
   await client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "ServiceAccessGrant" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "userId" TEXT NOT NULL,
@@ -1107,7 +1108,7 @@ export async function bootstrap(client: PrismaClient): Promise<void> {
     "useCount" INTEGER NOT NULL DEFAULT 0,
     CONSTRAINT "ServiceAccessGrant_tokenHash_format" CHECK ("tokenHash" ~ '^[0-9a-f]{64}$'),
     CONSTRAINT "ServiceAccessGrant_audience_known" CHECK ("audience" IN ('hope-one-agent')),
-    CONSTRAINT "ServiceAccessGrant_scope_known" CHECK ("scope" IN ('tenders:status:read')),
+    CONSTRAINT "ServiceAccessGrant_scope_known" CHECK ("scope" IN ('tenders:status:read', 'tenders:act')),
     CONSTRAINT "ServiceAccessGrant_expiry_bounded"
       CHECK ("expiresAt" > "createdAt" AND "expiresAt" <= "createdAt" + INTERVAL '90 days'),
     CONSTRAINT "ServiceAccessGrant_label_length" CHECK ("label" IS NULL OR char_length("label") <= 120),
@@ -1118,6 +1119,18 @@ export async function bootstrap(client: PrismaClient): Promise<void> {
   await client.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "ServiceAccessGrant_tokenHash_key" ON "ServiceAccessGrant"("tokenHash")`);
   await client.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "ServiceAccessGrant_userId_idx" ON "ServiceAccessGrant"("userId")`);
   await client.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "ServiceAccessGrant_expiresAt_idx" ON "ServiceAccessGrant"("expiresAt")`);
+  // A table bootstrapped before 20261206090000_service_access_act_scope: widen its scope CHECK the
+  // same way (no-op once it allows "tenders:act").
+  await client.$executeRawUnsafe(`DO $$
+  BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint
+               WHERE conname = 'ServiceAccessGrant_scope_known'
+                 AND pg_get_constraintdef(oid) NOT LIKE '%tenders:act%') THEN
+      ALTER TABLE "ServiceAccessGrant" DROP CONSTRAINT "ServiceAccessGrant_scope_known";
+      ALTER TABLE "ServiceAccessGrant" ADD CONSTRAINT "ServiceAccessGrant_scope_known"
+        CHECK ("scope" IN ('tenders:status:read', 'tenders:act'));
+    END IF;
+  END $$`);
 
   // OBS-004 — per-tenant AI cost monitoring. Stores only safe metadata
   // (provider, use case, token counts, latency, failure category). Never

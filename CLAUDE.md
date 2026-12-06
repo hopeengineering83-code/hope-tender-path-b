@@ -61,6 +61,13 @@ The browser may display progress and recovery controls, but it must not own orch
 
 Apart from AI Analyze and Run Engine, no Generate, Confirm, Repair, Validate, Finalize, Refresh, or Re-check click may be mandatory on the normal path. Exceptional recovery may exist only inside collapsed Diagnostics and Recovery.
 
+**Owner's delegate (6 Dec 2026).** The owner may issue a full-access service grant (`tenders:act`) so HOPE ONE
+AGENT, and ChatGPT through it, acts as the owner on the routes in `lib/service-act-routes.ts`, including
+AI Analyze and Run Engine ("ChatGPT decides itself", owner decision recorded in `OWNER_AUTOMATION_CONTRACT.md`).
+That is an authorized caller clicking, not an automatic stage: the manual-authority checks below still apply and
+still record the owner as `actorUserId`. Do not remove that grant path, and do not widen it to settings, grants,
+accounts, keys, cron, internal routes, tender deletion or Company Vault deletion.
+
 **Do not "fix" AI Analyze or Run Engine into automatic stages.** Earlier revisions
 of this section described them as server-owned and non-mandatory, which
 contradicted `OWNER_AUTOMATION_CONTRACT.md` — the file this document names as the
