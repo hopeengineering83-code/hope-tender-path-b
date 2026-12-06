@@ -4,6 +4,7 @@ import { buildSubmissionPlan, plannedSubmissionTargetFiles, type SubmissionPlanF
 import { isEmailSubmissionMethod, isPhysicalSubmissionMethod, isPortalSubmissionMethod } from "./submission-method-policy";
 import { containsMetadataPlaceholder } from "./metadata-validators";
 import { isValidationPassed } from "./document-output-state";
+import { isPrismaWriteConflict, withPrismaWriteConflictRetry } from "../prisma-write-conflict-retry";
 
 export type BuildPlanItem = SubmissionPlanFile;
 export type BuildPlanValidation = { ok: boolean; blockers: string[] };
@@ -539,62 +540,69 @@ export async function computeTenderBuildPlanHash(prisma: PrismaClient, tenderId:
   return computeBuildPlanHash(buildCanonicalBuildPlanHashInput(tender as any, hashItems));
 }
 
+/**
+ * Serializable Build Plan transactions (draft and automatic verification): up to
+ * five attempts, waiting 100, 200, 300 and 400 ms (each spread over 50%–150%)
+ * between them. Three immediate retries failed together when several Build
+ * Plans for different tenders were verified at once.
+ */
+export const BUILD_PLAN_RETRY = { maxAttempts: 5, baseDelayMs: 100, jitter: true } as const;
+
 export async function buildDraftBuildPlan(prisma: PrismaClient, tenderId: string, userId: string): Promise<BuildPlanDraftResult> {
   // SERIALIZABLE REBUILD: preflight + hash + persistence inside a PostgreSQL
-  // Serializable transaction with bounded P2034 retry.
-  const MAX_RETRIES = 3;
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      return await prisma.$transaction(async (tx) => {
-        // PREFLIGHT inside transaction — checks current state under isolation.
-        const preflight = await assertTenderReadyToDraftBuildPlan(tx as PrismaClient, tenderId, userId);
-        if (!preflight.ok) {
-          return { ok: false as const, code: preflight.code, message: preflight.message, status: preflight.status };
-        }
-        const { tender, items } = preflight;
-        const contentHash = await computeTenderBuildPlanHash(tx as PrismaClient, tenderId, userId, items);
-        if (!contentHash) {
-          return { ok: false as const, code: "HASH_COMPUTE_FAILED", message: "Could not compute BuildPlan content hash.", status: 500 };
-        }
-
-        const itemsJson = JSON.stringify(items);
-        const validationJson = JSON.stringify({ ok: false, blockers: ["Draft build plan requires confirmation."] });
-        const plan = await (tx as any).buildPlan.upsert({
-          where: { tenderId },
-          update: {
-            status: "DRAFT",
-            revision: { increment: 1 },
-            contentHash,
-            itemsJson,
-            validationJson,
-            builtById: userId,
-            confirmedRevision: null,
-            confirmedContentHash: null,
-            confirmedById: null,
-            confirmedBy: null,
-            confirmedAt: null,
-          },
-          create: {
-            tenderId,
-            status: "DRAFT",
-            revision: 1,
-            contentHash,
-            itemsJson,
-            validationJson,
-            builtById: userId,
-          },
-        });
-        return { ok: true as const, plan, items };
-      }, { isolationLevel: "Serializable" });
-    } catch (err: any) {
-      if (err?.code === "P2034" && attempt < MAX_RETRIES) {
-        continue; // Serialization conflict — retry
+  // Serializable transaction with bounded P2034 retry. The retries wait with
+  // jittered backoff: under concurrent Build Plans for different tenders,
+  // PostgreSQL's predicate locks can fail several transactions at once, and
+  // immediate retries collide again (BUILD_PLAN_RETRY above).
+  try {
+    return await withPrismaWriteConflictRetry(() => prisma.$transaction(async (tx) => {
+      // PREFLIGHT inside transaction — checks current state under isolation.
+      const preflight = await assertTenderReadyToDraftBuildPlan(tx as PrismaClient, tenderId, userId);
+      if (!preflight.ok) {
+        return { ok: false as const, code: preflight.code, message: preflight.message, status: preflight.status };
       }
-      // Non-concurrency failure — sanitized 500, not fake conflict
-      return { ok: false as const, code: "BUILD_PLAN_INTERNAL_ERROR", message: "BuildPlan draft failed due to an internal error.", status: 500 };
+      const { tender, items } = preflight;
+      const contentHash = await computeTenderBuildPlanHash(tx as PrismaClient, tenderId, userId, items);
+      if (!contentHash) {
+        return { ok: false as const, code: "HASH_COMPUTE_FAILED", message: "Could not compute BuildPlan content hash.", status: 500 };
+      }
+
+      const itemsJson = JSON.stringify(items);
+      const validationJson = JSON.stringify({ ok: false, blockers: ["Draft build plan requires confirmation."] });
+      const plan = await (tx as any).buildPlan.upsert({
+        where: { tenderId },
+        update: {
+          status: "DRAFT",
+          revision: { increment: 1 },
+          contentHash,
+          itemsJson,
+          validationJson,
+          builtById: userId,
+          confirmedRevision: null,
+          confirmedContentHash: null,
+          confirmedById: null,
+          confirmedBy: null,
+          confirmedAt: null,
+        },
+        create: {
+          tenderId,
+          status: "DRAFT",
+          revision: 1,
+          contentHash,
+          itemsJson,
+          validationJson,
+          builtById: userId,
+        },
+      });
+      return { ok: true as const, plan, items };
+    }, { isolationLevel: "Serializable" }), BUILD_PLAN_RETRY);
+  } catch (err: unknown) {
+    if (isPrismaWriteConflict(err)) {
+      return { ok: false as const, code: "BUILD_PLAN_CONFLICT", message: "BuildPlan draft failed after retries due to concurrent modification.", status: 409 };
     }
+    // Non-concurrency failure — sanitized 500, not fake conflict
+    return { ok: false as const, code: "BUILD_PLAN_INTERNAL_ERROR", message: "BuildPlan draft failed due to an internal error.", status: 500 };
   }
-  return { ok: false as const, code: "BUILD_PLAN_CONFLICT", message: "BuildPlan draft failed after retries due to concurrent modification.", status: 409 };
 }
 
 export async function validateBuildPlanForConfirmation(prisma: PrismaClient, tenderId: string, userId: string, items: BuildPlanItem[]): Promise<BuildPlanValidation> {

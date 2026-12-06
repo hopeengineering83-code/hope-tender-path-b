@@ -44,6 +44,7 @@ Never claim a fix is complete unless the stated tests passed.
 
 | Owner tool | Branch / PR | Scope | Locked files or areas | Status | Next action |
 |---|---|---|---|---|---|
+| Claude Code | `claude/buildplan-serialization-retry` (draft PR) | Build Plan Serializable transactions retry with jittered backoff (draft and automatic verification); fixes BUILD_PLAN_AUTOMATION_CONFLICT under concurrent tenders | lib/engine/automatic-build-plan.ts (retry wrapper only), lib/engine/build-plan.ts (buildDraftBuildPlan retry wrapper, BUILD_PLAN_RETRY), lib/prisma-write-conflict-retry.ts (jitter option) | Draft | Exact-head CI; owner review |
 | Claude Code | `claude/service-access-grant` (draft PR) | Revocable tenant-bound read-only service API for HOPE ONE AGENT (ServiceAccessGrant + GET /api/service/v1/tender-status + owner issue/revoke in Settings) | lib/service-access.ts, app/api/service/, app/api/settings/service-grants/, app/dashboard/settings/service-access-panel.tsx, migration 20261113180000_service_access_grants, ServiceAccessGrant bootstrap block in lib/prisma.ts | Draft, not merged | Await Hope's review |
 | Claude Code | `claude/fix-manual-requirement-create` (draft PR) | Manual requirement create/edit no longer write two non-existent TenderRequirement columns (owner-approved 17 Nov) | app/api/tenders/[id]/requirements/route.ts (POST data + audit metadata), app/api/tenders/[id]/requirements/[requirementId]/route.ts (PATCH update + audit metadata), tests/manual-requirement-create-postgres.test.ts | Draft, not merged | Await Hope's review |
 | Claude Code (Fable 5) | `claude/pdf-finalization-safety-fos70j` (PR #1034) | Required-PDF finalization safety: pdf-finalizer rewrite, ZIP required-format hard gate, finalize-pdf route | lib/engine/workflow/pdf-finalizer.ts, download route (zip gate + type=pdf), app/api/tenders/[id]/finalize-pdf/ | Open, CI running | Await Hope's review |
@@ -78,6 +79,13 @@ Never claim a fix is complete unless the stated tests passed.
 ## Session Log
 
 <!-- Add newest entry at the top. -->
+
+### 2026-12-06 UTC — Claude Code (Build Plan serialization retry)
+
+- **Found by reproduction:** running `tests/owner-workflow-complete-postgres.test.ts` eight at a time against one PostgreSQL 16 database, 3 of 32 runs failed with `BUILD_PLAN_AUTOMATION_CONFLICT: Automatic Build Plan verification conflicted repeatedly`. Each run uses its own user and tender: PostgreSQL's Serializable predicate locks failed concurrent verifications of different tenders together, and the code retried three times with no wait, so the retries collided again.
+- **Fix:** `buildAndVerifyBuildPlan` and `buildDraftBuildPlan` now run their Serializable transactions through `withPrismaWriteConflictRetry` with `BUILD_PLAN_RETRY` (5 attempts, 100/200/300/400 ms nominal waits, each spread over 50%–150%). The transaction bodies, conflict checks and returned codes/messages are unchanged; only P2034 is retried.
+- **Evidence:** after the fix, 64 of 64 runs passed under the same load (two batches of 32). `tests/prisma-write-conflict-retry.test.ts` covers the jitter bounds and the policy; the 16 Build Plan / owner-workflow test files pass (196 tests). `npx tsc --noEmit` and eslint clean.
+- **Not yet explained:** one earlier full local run failed the same test at "1 auto-finalized PDF(s) failed canonical validation". It did not recur in these 96 runs (32 before the fix, 64 after); it is not claimed fixed.
 
 ### 2026-12-05 UTC — Claude Code (service grant: every active grant stays listed — Codex P2 on #1311)
 
