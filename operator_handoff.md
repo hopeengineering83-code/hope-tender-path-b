@@ -80,6 +80,10 @@ Never claim a fix is complete unless the stated tests passed.
 
 <!-- Add newest entry at the top. -->
 
+### 2026-12-06 UTC — ChatGPT (combined migration-free repair candidate)
+
+- Branch `fix/chatgpt-tender-repair-consolidated-20261206`, based on exact green #1323 head `a9aa32834e3b4880154e89febccc7116a5c3142c`, incorporating exact reviewed diffs from #1322 (79d548c billing classification), #1325 (4b43964 Analytics status truth), #1326 (c7c3077 bounded diagnostics). All four individual heads passed GitHub comprehensive CI, CodeQL and dependency gates. Combined tree preserves #1323 provider order assertions and #1326 diagnostic request assertions; eight non-overlapping file blobs copied unchanged from their respective green heads. No schema, grants, production configuration or credentials changed. Combined exact-head CI and independent review still required. Do not merge overlapping source PRs separately after this candidate; retain their history. Rollback: revert isolated combined release after verification.
+
 ### 2026-12-06 UTC — ChatGPT (PR #1323 exact-head CI follow-up)
 
 - CI job 146101591128 on `4d00d18` ran 10,190 tests: 10,188 passed, 2 failed, no skipped or cancelled. Both failures assert the superseded provider order/rank. Source checks and exact-order assertions retained; expected chain and DeepSeek rank 4 updated in `tests/ai-provider-health.test.ts` and `tests/deepseek-provider-visibility.test.ts`. No runtime behavior or migrations changed by this follow-up. New exact-head CI and independent review required; merge status pending. Rollback: revert follow-up on feature branch only.

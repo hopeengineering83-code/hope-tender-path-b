@@ -216,9 +216,11 @@ function redactMessage(message: string | null | undefined): string {
 export function classifyAiError(error: unknown): AiProviderFailureCategory {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   const lower = raw.toLowerCase();
+  // Account/payment exhaustion is not a transient throughput limit, even when
+  // an API reports HTTP 429 or includes a generic quota field.
+  if (/\b402\b|insufficient[ _-]?balance|payment[ _-]+required|billing|account[ _-]+balance|credit[ _-]+balance[ _-]+exhausted|insufficient[ _-]+quota|no credits remaining/.test(lower)) return "BILLING";
   if (/429|rate.?limit|quota|too\s+many\s+requests|resource\s+exhausted|tokens?\s+per\s+minute/.test(lower)) return "RATE_LIMIT";
   if (/401|403|invalid\s+api\s+key|unauthor|forbidden|api\s+key/.test(lower)) return "AUTH";
-  if (/402|insufficient.?balance|payment\s+required|billing|account\s+balance/.test(lower)) return "BILLING";
   if (/timed?\s*out|timeout|abort/.test(lower)) return "TIMEOUT";
   if (/404|model\s+not|not\s+found|not\s+supported|model\s+unavailable|invalid_request|unknown\s+model|please\s+check\s+the\s+model|model\s+code/.test(lower)) return "MODEL_UNAVAILABLE";
   if (/network|fetch\s+failed|econnreset|enotfound|getaddrinfo|socket\s+hang\s+up/.test(lower)) return "NETWORK";

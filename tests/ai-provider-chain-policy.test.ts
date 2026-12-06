@@ -100,8 +100,9 @@ describe("admin provider-chain ping budget", () => {
   });
 
   it("does not ping every provider when one provider is requested", () => {
-    assert.match(route, /if \(onlyProvider && tester\.provider !== onlyProvider\) continue/);
-    assert.match(route, /results\.push\(await tester\.run\(\)\)/);
+    assert.match(route, /const providers = onlyProvider \? \[onlyProvider\] : CANONICAL_AI_PROVIDER_ORDER/);
+    assert.match(route, /provider \? \[provider\] : CANONICAL_AI_PROVIDER_ORDER/);
+    assert.match(route, /runProviderDiagnosticBatch\(providers, \(p, budget\) => testProvider\(p, capability, budget\)\)/);
   });
 
   it("iterates providers in canonical registry order", () => {
