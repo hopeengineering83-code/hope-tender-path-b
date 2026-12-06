@@ -14,9 +14,9 @@ const require = createRequire(import.meta.url);
 const catalog = require("../lib/ai-provider-catalog.cjs");
 
 // The documented canonical order (CLAUDE.md — NEVER change):
-// Z.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic
-const REQUIRED_ORDER = ["zai", "cerebras", "mistral", "groq", "openrouter", "gemini", "openai", "together", "deepseek", "anthropic"];
-const REQUIRED_LABELS = "Z.ai → Cerebras → Mistral → Groq → OpenRouter → Gemini → OpenAI → Together → DeepSeek → Anthropic";
+// Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic
+const REQUIRED_ORDER = ["gemini", "groq", "zai", "deepseek", "cerebras", "mistral", "openrouter", "openai", "together", "anthropic"];
+const REQUIRED_LABELS = "Gemini → Groq → Z.ai → DeepSeek → Cerebras → Mistral → OpenRouter → OpenAI → Together → Anthropic";
 const failures = [];
 
 function read(path) {

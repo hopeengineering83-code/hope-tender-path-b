@@ -24,7 +24,7 @@ import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 
-import { resolveZaiConfiguration } from "../lib/ai-provider-registry";
+import { getProviderEntry, resolveZaiConfiguration } from "../lib/ai-provider-registry";
 import { classifyAiError } from "../lib/ai-provider-health";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -150,10 +150,8 @@ describe("No component keeps a private copy of Z.ai's model catalogue", () => {
     }
   });
 
-  it("Z.ai remains canonical rank 1", () => {
-    const reg = read("lib/ai-provider-registry.ts");
-    const zaiBlock = reg.slice(reg.indexOf("  zai: {"), reg.indexOf("  cerebras: {"));
-    assert.match(zaiBlock, /rank:\s*1/);
+  it("Z.ai has owner-authorized canonical rank 3", () => {
+    assert.equal(getProviderEntry("zai").rank, 3);
   });
 });
 

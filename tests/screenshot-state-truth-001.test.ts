@@ -29,7 +29,7 @@ const currentnessSrc = readFileSync("lib/engine/tender-currentness.ts", "utf8");
 const aiEnvSrc = readFileSync("lib/ai-environment-readiness.ts", "utf8");
 const systemSrc = readFileSync("lib/system-readiness.ts", "utf8");
 
-const EXPECTED_ORDER = ["zai", "cerebras", "mistral", "groq", "openrouter", "gemini", "openai", "together", "deepseek", "anthropic"];
+const EXPECTED_ORDER = ["gemini", "groq", "zai", "deepseek", "cerebras", "mistral", "openrouter", "openai", "together", "anthropic"];
 
 describe("FINDING-SCREENSHOT-STATE-001 — State Truth and AI Runtime", () => {
   describe("dashboard critical-blockers count uses canonical currentness", () => {
@@ -146,7 +146,7 @@ describe("FINDING-SCREENSHOT-STATE-001 — State Truth and AI Runtime", () => {
       assert.equal(providers[providers.length - 1], "anthropic", "Anthropic must be the last provider in the chain");
     });
 
-    it("the expected 10-provider order is exactly: zai then cerebras then mistral then groq then openrouter then gemini then openai then together then deepseek then anthropic", () => {
+    it("the expected 10-provider order is exactly: gemini then groq then zai then deepseek then cerebras then mistral then openrouter then openai then together then anthropic", () => {
       const catalog = readFileSync("lib/ai-provider-catalog.cjs", "utf8");
       const orderMatch = catalog.match(/CANONICAL_AI_PROVIDER_ORDER\s*=\s*\[([\s\S]*?)\]/);
       assert.ok(orderMatch);
@@ -369,15 +369,15 @@ describe("FINDING-SCREENSHOT-STATE-001 — State Truth and AI Runtime", () => {
     it("ready is false when no AI provider is configured", () => {
       const saved: Record<string, string | undefined> = {};
       const apiKeys = [
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
         "ZAI_API_KEY",
+        "DEEPSEEK_API_KEY",
         "CEREBRAS_API_KEY",
         "MISTRAL_API_KEY",
-        "GROQ_API_KEY",
         "OPENROUTER_API_KEY",
-        "GEMINI_API_KEY",
         "OPENAI_API_KEY",
         "TOGETHER_API_KEY",
-        "DEEPSEEK_API_KEY",
         "ANTHROPIC_API_KEY",
       ];
       for (const k of apiKeys) {
@@ -428,15 +428,15 @@ describe("FINDING-SCREENSHOT-STATE-001 — State Truth and AI Runtime", () => {
     it("reports CRITICAL ai_providers check when no provider configured", async () => {
       const saved: Record<string, string | undefined> = {};
       const apiKeys = [
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
         "ZAI_API_KEY",
+        "DEEPSEEK_API_KEY",
         "CEREBRAS_API_KEY",
         "MISTRAL_API_KEY",
-        "GROQ_API_KEY",
         "OPENROUTER_API_KEY",
-        "GEMINI_API_KEY",
         "OPENAI_API_KEY",
         "TOGETHER_API_KEY",
-        "DEEPSEEK_API_KEY",
         "ANTHROPIC_API_KEY",
       ];
       for (const k of apiKeys) {
