@@ -47,6 +47,13 @@ can do"*, and, asked how ChatGPT should handle the two manual stages, chose **"C
 - Sending a finished proposal to the client is done by HOPE ONE AGENT (from the owner's Gmail), not by the Tender
   App; the owner chose that ChatGPT may send on its own. The "final owner approval before submission" interruption
   below is satisfied by that standing owner decision for submissions sent by the delegate.
+- It sends on its own only when `GET /api/tenders/:id/submission-facts` reports
+  `automaticEmailSubmissionSourceVerified: true` (owner decision, 6 Dec 2026, "grounded facts"): the email method,
+  every recipient (written in full) and the deadline's date are each found in the active tender documents in their
+  normal wording, the facts were not entered by hand or inferred from a stored value, and the documents do not also
+  ask for portal, hard-copy or in-person submission. Otherwise `automaticEmailSubmissionBlockers` says why and the
+  proposal waits for the owner (`lib/engine/automatic-email-submission-proof.ts`). A stricter variant that required
+  exact labelled lines was considered and not chosen.
 
 ### Automatic stages after Run Engine (no user action required)
 

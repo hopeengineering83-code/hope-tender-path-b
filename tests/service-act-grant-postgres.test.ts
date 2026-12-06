@@ -247,6 +247,25 @@ describe("full-access service grant (real PostgreSQL)", () => {
       extractedText: "Submit the proposal to BIDS@invented-client.test before the deadline." } });
     mine = await call(tenders.Mine);
     assert.deepEqual(mine.body.submissionEmailsInSource.map((e: string) => e.toLowerCase()), ["bids@invented-client.test"]);
+    // Owner decision 6 Dec 2026: an address alone, with no deadline in the documents, is not enough to send.
+    assert.equal(mine.body.automaticEmailSubmissionSourceVerified, false);
+    assert.ok(Array.isArray(mine.body.automaticEmailSubmissionBlockers) && mine.body.automaticEmailSubmissionBlockers.length > 0);
+    assert.match(mine.body.automaticEmailSubmissionBlockers.join(" "), /deadline's date is not written/);
+    // The effective-facts parser labels the stored deadline as source text even when the documents state another
+    // date; the proof compares it with the documents' own wording.
+    await prisma.tenderFile.update({ where: { id: file.id }, data: { extractedText:
+      "Instructions to Bidders. Bids shall be submitted by e-mail to BIDS@invented-client.test no later than 15:00 hours local time on 20 December 2026." } });
+    mine = await call(tenders.Mine);
+    assert.equal(mine.body.automaticEmailSubmissionSourceVerified, false, "the stored deadline is not the documents' date");
+    await prisma.tender.update({ where: { id: tenders.Mine }, data: { deadline: new Date("2026-12-20T12:00:00.000Z") } });
+    mine = await call(tenders.Mine);
+    assert.deepEqual([mine.body.automaticEmailSubmissionSourceVerified, mine.body.automaticEmailSubmissionBlockers], [true, []],
+                     JSON.stringify(mine.body.facts));
+    await prisma.tenderFile.update({ where: { id: file.id }, data: { extractedText:
+      "Bids shall be submitted by e-mail to BIDS@invented-client.test no later than 15:00 hours local time on 20 December 2026. "
+      + "Two hard copies in sealed envelopes must also be delivered to the Ministry." } });
+    mine = await call(tenders.Mine);
+    assert.equal(mine.body.automaticEmailSubmissionSourceVerified, false, "a hard-copy requirement waits for the owner");
     await prisma.tenderFile.update({ where: { id: file.id }, data: { deletionStatus: "DELETED" } });
     mine = await call(tenders.Mine);
     assert.deepEqual(mine.body.submissionEmailsInSource, [], "a deleted file is not the tender's source");

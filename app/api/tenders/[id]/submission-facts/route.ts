@@ -3,6 +3,7 @@ import { requireRoleOrRespond } from "../../../../../lib/auth";
 import { getEffectiveTenderFacts, type EffectiveTenderFactEntry } from "../../../../../lib/engine/effective-tender-facts";
 import { prisma, prismaReady } from "../../../../../lib/prisma";
 import { sourceStatedEmails } from "../../../../../lib/engine/source-stated-emails";
+import { automaticEmailSubmissionProof } from "../../../../../lib/engine/automatic-email-submission-proof";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ const KEYS = ["deadline", "submissionMethod", "submissionEmails", "submissionEma
 /**
  * GET /api/tenders/:id/submission-facts
  * submissionEmailsInSource: the submission emails that an active source file states as complete addresses.
+ * automaticEmailSubmissionSourceVerified / ...Blockers: whether the agent may send without the owner, and why not.
  *
  * How and where the finished package is submitted, from the single effective-facts authority
  * (lib/engine/effective-tender-facts.ts), with each fact's status and source page/quote. Read-only.
@@ -38,6 +40,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   });
   const sourceText = files.map((file) => file.extractedText ?? "").join("\n");
   const submissionEmailsInSource = sourceStatedEmails(effective.submissionEmails, sourceText);
+  // Whether HOPE ONE AGENT may send without the owner pressing send (owner decision 6 Dec 2026):
+  // method, every recipient and the deadline each found in the active tender documents.
+  const automatic = automaticEmailSubmissionProof({
+    sourceText,
+    submissionMethod: effective.submissionMethod,
+    deadlineIso: effective.deadlineIso,
+    submissionEmails: effective.submissionEmails,
+    physicalSubmissionRequired: effective.physicalSubmissionRequired,
+    portalSubmissionRequired: effective.portalSubmissionRequired,
+    facts: { submissionMethod: facts.submissionMethod, submissionEmails: facts.submissionEmails, deadline: facts.deadline },
+  });
   return NextResponse.json({
     tenderId: tender.id,
     title: tender.title,
@@ -46,6 +59,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     submissionMethod: effective.submissionMethod,
     submissionEmails: effective.submissionEmails,
     submissionEmailsInSource,
+    automaticEmailSubmissionSourceVerified: automatic.verified,
+    automaticEmailSubmissionBlockers: automatic.blockers,
     submissionEmailSubject: effective.submissionEmailSubject,
     submissionAddress: effective.submissionAddress,
     physicalSubmissionRequired: effective.physicalSubmissionRequired,
