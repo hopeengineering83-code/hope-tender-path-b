@@ -87,6 +87,39 @@ describe("bootstrap on a genuinely empty schema — real PostgreSQL", () => {
     assert.match(rows[0].column_default ?? "", /now\(\)/i, "updatedAt must carry a database-level default");
   });
 
+  it("preserves the current scope constraint when a different schema still has the old one", async () => {
+    const other = `${SCHEMA}_other`;
+    const scopeOid = () => probe.$queryRaw<Array<{ id: string }>>`
+      SELECT oid::text AS id FROM pg_constraint
+      WHERE conrelid = '"ServiceAccessGrant"'::regclass AND conname = 'ServiceAccessGrant_scope_known'
+    `;
+    await admin.$executeRawUnsafe(`CREATE SCHEMA "${other}"`);
+    try {
+      await admin.$executeRawUnsafe(`CREATE TABLE "${other}"."ServiceAccessGrant" (
+        scope text CONSTRAINT "ServiceAccessGrant_scope_known" CHECK (scope = 'tenders:status:read')
+      )`);
+      const before = await scopeOid();
+      assert.equal(before.length, 1);
+      await bootstrap(probe);
+      assert.deepEqual(await scopeOid(), before, "an already upgraded table must retain its constraint");
+    } finally {
+      await admin.$executeRawUnsafe(`DROP SCHEMA "${other}" CASCADE`);
+    }
+  });
+
+  it("upgrades an old scope constraint in the current schema", async () => {
+    await probe.$executeRawUnsafe(`ALTER TABLE "ServiceAccessGrant"
+      DROP CONSTRAINT "ServiceAccessGrant_scope_known",
+      ADD CONSTRAINT "ServiceAccessGrant_scope_known" CHECK (scope = 'tenders:status:read')`);
+    await bootstrap(probe);
+    const [constraint] = await probe.$queryRaw<Array<{ definition: string }>>`
+      SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+      WHERE conrelid = '"ServiceAccessGrant"'::regclass AND conname = 'ServiceAccessGrant_scope_known'
+    `;
+    assert.match(constraint.definition, /tenders:status:read/);
+    assert.match(constraint.definition, /tenders:act/);
+  });
+
   it("is idempotent — running it twice on the same schema still succeeds", async () => {
     await bootstrap(probe);
   });

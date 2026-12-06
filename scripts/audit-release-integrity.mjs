@@ -105,7 +105,20 @@ const rateGuard = read("app/api/internal/rate-guard/route.ts");
 // The signed-token comparison must also require a non-null derived token, so a
 // missing SESSION_SECRET can never be mistaken for a trusted internal hop.
 check("large AI routes pass through signed guard", middleware.includes("ai-analyze|generate") && middleware.includes("/api/internal/rate-guard") && middleware.includes("guardToken !== null && req.headers.get(INTERNAL_GUARD_HEADER) === guardToken") && middleware.includes("requestHeaders.delete(INTERNAL_GUARD_HEADER)"), "large AI handlers must not be callable without the signed persistent guard");
-check("AI guard authenticates and persists rate state", rateGuard.includes("await getSession()") && rateGuard.includes("await rateLimitPersistent") && rateGuard.includes('headers: { "Retry-After"'), "guard must authenticate and persistently limit before forwarding");
+// Authenticate first, refuse anonymous access, then persist the authenticated
+// user's rate limit before the upstream fetch. The service-grant option
+// suppresses only a duplicate audit record; it does not skip authentication.
+const guardAuth = rateGuard.match(/const userId = await getSession\(\s*(?:\{\s*recordServiceAct:\s*false\s*\})?\s*\);/);
+const guardDenied = rateGuard.indexOf("if (!userId)");
+const guardLimit = rateGuard.indexOf('await rateLimitPersistent(`${prefix}:${userId}`, AI_RATE_LIMIT)');
+const guardLimited = rateGuard.indexOf("if (!limiter.allowed)");
+const guardForward = rateGuard.indexOf("await fetch(targetUrl");
+check("AI guard authenticates and persists rate state",
+  Boolean(guardAuth && guardAuth.index !== undefined &&
+    guardDenied > guardAuth.index && guardLimit > guardDenied &&
+    guardLimited > guardLimit && guardForward > guardLimited &&
+    rateGuard.includes('headers: { "Retry-After"')),
+  "guard must authenticate and persistently limit before forwarding");
 check("AI guard cannot become an open proxy", rateGuard.includes("targetUrl.origin !== currentUrl.origin") && rateGuard.includes("GUARDED_ROUTE.test(targetUrl.pathname)"), "guard target must remain same-origin and allowlisted");
 check("AI guard forwards a strict header allowlist", rateGuard.includes("FORWARDED_REQUEST_HEADERS") && !rateGuard.includes("new Headers(req.headers)"), "guard must not forward arbitrary infrastructure headers");
 
