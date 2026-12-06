@@ -1,6 +1,6 @@
 import { logger } from "../../../../../../lib/observability";
 import { NextResponse } from "next/server";
-import { getSession, requireRole, forbiddenResponse, unauthorizedResponse } from "../../../../../../lib/auth";
+import { effectiveRole, getSession, requireRole, forbiddenResponse, unauthorizedResponse } from "../../../../../../lib/auth";
 import { prisma, prismaReady } from "../../../../../../lib/prisma";
 import { rateLimit, MUTATION_RATE_LIMIT } from "../../../../../../lib/rate-limit";
 import { requireTenderAccess } from "../../../../../../lib/tender-ownership";
@@ -43,7 +43,8 @@ export async function GET(
   await prismaReady;
   const { id, versionId } = await params;
   const actor = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  const tender = await requireTenderAccess(id, userId, actor?.role ?? "");
+  // A service grant never uses the ADMIN fallback (Codex P1 on PR #1320).
+  const tender = await requireTenderAccess(id, userId, await effectiveRole(actor?.role ?? ""));
   if (!tender) return NextResponse.json({ error: "Tender not found" }, { status: 404 });
 
   const version = await prisma.proposalVersion.findFirst({

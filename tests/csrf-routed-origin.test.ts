@@ -108,10 +108,13 @@ describe("internal rate-guard hop is exempt from the browser CSRF origin check",
     assert.match(source, /`hope-rate-guard:v1:\$\{secret\}`/);
   });
 
-  it("skips the origin check for that hop and for nothing else", () => {
-    assert.match(source, /if \(!isAutomatedCaller\(req\) && !trustedInternalGuardHop\) \{/);
+  it("skips the origin check for that hop, an allowed service-grant route, and for nothing else", () => {
+    assert.match(source, /if \(!isAutomatedCaller\(req\) && !trustedInternalGuardHop && grantRoute !== "allowed"\) \{/);
     // Exactly one CSRF evaluation site, still guarding every other request.
     assert.equal(source.match(/evaluateCsrf\(\{/g)?.length, 1);
+    // The service-grant exemption (owner decision 6 Dec 2026) is safe only because such a request carries no
+    // browser cookie: middleware strips it, so a bearer grant and a browser session are never combined.
+    assert.match(source, /if \(grantRoute === "allowed"\) \{[\s\S]{0,200}requestHeaders\.delete\("cookie"\);/);
   });
 
   it("keeps the guard fail-closed when SESSION_SECRET is unavailable", () => {

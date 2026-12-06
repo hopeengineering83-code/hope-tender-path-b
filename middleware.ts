@@ -2,6 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { deriveRoutedRequestOrigin, evaluateCsrf } from "./lib/security/csrf";
 import { getProductionCSP, generateCspNonce } from "./lib/security/csp";
 import { extractRequestId, withRequestId } from "./lib/request-id";
+import {
+  presentsServiceGrant,
+  SERVICE_ACT_ROUTE_HEADER,
+  serviceActRouteAllowed,
+  serviceActRouteValue,
+} from "./lib/service-act-routes";
 
 const INTERNAL_GUARD_HEADER = "x-hope-internal-rate-guard";
 const GUARDED_AI_ROUTE = /^\/api\/tenders\/[^/?]+\/(ai-analyze|generate)$/;
@@ -58,6 +64,31 @@ function withRequestIdHeader(response: NextResponse, requestId: string): NextRes
   return response;
 }
 
+/**
+ * A full-access service grant (scope tenders:act, owner decision 6 Dec 2026) acts as its owner on
+ * the routes in lib/service-act-routes.ts only. Returns:
+ *   - "none"    no grant token is presented (or it is the read-only /api/service route's own);
+ *   - "refused" a grant token is presented to a route it may never reach;
+ *   - "allowed" an allowed route: the CSRF origin check is skipped, because a bearer token is
+ *               never sent by a browser on its own, and the request loses its cookies, so a grant
+ *               and a browser session are never combined. lib/auth.ts verifies the grant itself.
+ */
+function serviceGrantRoute(req: NextRequest): "none" | "refused" | "allowed" {
+  if (!presentsServiceGrant(req.headers.get("authorization"))) return "none";
+  if (req.nextUrl.pathname.startsWith("/api/service/")) return "none";
+  return serviceActRouteAllowed(req.method, req.nextUrl.pathname) ? "allowed" : "refused";
+}
+
+/** Downstream headers: never let a client supply the route marker; set it only for an allowed grant. */
+function withServiceActRoute(requestHeaders: Headers, req: NextRequest, grantRoute: "none" | "refused" | "allowed"): Headers {
+  requestHeaders.delete(SERVICE_ACT_ROUTE_HEADER);
+  if (grantRoute === "allowed") {
+    requestHeaders.set(SERVICE_ACT_ROUTE_HEADER, serviceActRouteValue(req.method, req.nextUrl.pathname));
+    requestHeaders.delete("cookie");
+  }
+  return requestHeaders;
+}
+
 function withRequestIdDownstream(requestHeaders: Headers, requestId: string): Headers {
   if (!requestHeaders.has(REQUEST_ID_HEADER)) {
     requestHeaders.set(REQUEST_ID_HEADER, requestId);
@@ -90,7 +121,15 @@ export async function middleware(req: NextRequest) {
     const trustedInternalGuardHop =
       guardToken !== null && req.headers.get(INTERNAL_GUARD_HEADER) === guardToken;
 
-    if (!isAutomatedCaller(req) && !trustedInternalGuardHop) {
+    const grantRoute = serviceGrantRoute(req);
+    if (grantRoute === "refused") {
+      return withRequestIdHeader(
+        withSecurityHeaders(NextResponse.json({ error: "A service grant cannot reach this route" }, { status: 403 }), cspNonce),
+        requestId,
+      );
+    }
+
+    if (!isAutomatedCaller(req) && !trustedInternalGuardHop && grantRoute !== "allowed") {
       const expectedOrigin = deriveRoutedRequestOrigin({
         requestUrlOrigin: req.nextUrl.origin,
         host: req.headers.get("host"),
@@ -124,7 +163,7 @@ export async function middleware(req: NextRequest) {
         );
       }
 
-      const requestHeaders = withRequestIdDownstream(new Headers(req.headers), requestId);
+      const requestHeaders = withServiceActRoute(withRequestIdDownstream(new Headers(req.headers), requestId), req, grantRoute);
       requestHeaders.set("x-nonce", cspNonce);
       requestHeaders.delete(INTERNAL_GUARD_HEADER);
 
@@ -148,7 +187,7 @@ export async function middleware(req: NextRequest) {
       );
     }
 
-    const downstreamHeaders = withRequestIdDownstream(new Headers(req.headers), requestId);
+    const downstreamHeaders = withServiceActRoute(withRequestIdDownstream(new Headers(req.headers), requestId), req, grantRoute);
     downstreamHeaders.set("x-nonce", cspNonce);
     return withRequestIdHeader(
       withSecurityHeaders(NextResponse.next({ request: { headers: downstreamHeaders } }), cspNonce),
