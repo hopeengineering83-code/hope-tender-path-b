@@ -1,11 +1,13 @@
 import type { PrismaClient } from "@prisma/client";
 import {
+  BUILD_PLAN_RETRY,
   buildDraftBuildPlan,
   computeTenderBuildPlanHash,
   getCurrentConfirmedBuildPlan,
   validateBuildPlanForConfirmation,
   type BuildPlanItem,
 } from "./build-plan";
+import { isPrismaWriteConflict, withPrismaWriteConflictRetry } from "../prisma-write-conflict-retry";
 import { attributeMetadataSourceFileId } from "./metadata-source-attribution";
 import { enrichMetadataWithSourceEvidence } from "./metadata-source-enrichment";
 import { locateQuoteProvenPage } from "./page-provenance";
@@ -163,126 +165,115 @@ export async function buildAndVerifyBuildPlan(
   const candidateRevision = draftResult.plan.revision as number;
   const candidateHash = draftResult.plan.contentHash as string;
   const items = draftResult.items;
-  const maxRetries = 3;
+  // Serializable, retried with jittered backoff (BUILD_PLAN_RETRY): automatic
+  // verifications of different tenders running at once can fail together on
+  // PostgreSQL's predicate locks, and immediate retries collided again.
+  try {
+    return await withPrismaWriteConflictRetry(() => prisma.$transaction(async (tx) => {
+      const candidate = await (tx as any).buildPlan.findUnique({ where: { id: candidateId } });
+      if (
+        !candidate ||
+        candidate.status !== "DRAFT" ||
+        candidate.revision !== candidateRevision ||
+        candidate.contentHash !== candidateHash
+      ) {
+        return {
+          ok: false as const,
+          code: "BUILD_PLAN_AUTOMATION_CONFLICT",
+          message: "The Build Plan changed during automatic verification. Retry the Engine or rebuild the plan.",
+          status: 409,
+          authorizesGeneration: false as const,
+        };
+      }
 
-  for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
-    try {
-      return await prisma.$transaction(async (tx) => {
-        const candidate = await (tx as any).buildPlan.findUnique({ where: { id: candidateId } });
-        if (
-          !candidate ||
-          candidate.status !== "DRAFT" ||
-          candidate.revision !== candidateRevision ||
-          candidate.contentHash !== candidateHash
-        ) {
-          return {
-            ok: false as const,
-            code: "BUILD_PLAN_AUTOMATION_CONFLICT",
-            message: "The Build Plan changed during automatic verification. Retry the Engine or rebuild the plan.",
-            status: 409,
-            authorizesGeneration: false as const,
-          };
-        }
+      const validation = await validateBuildPlanForConfirmation(tx as PrismaClient, tenderId, userId, items);
+      const currentHash = await computeTenderBuildPlanHash(tx as PrismaClient, tenderId, userId, items);
+      const blockers = [
+        ...validation.blockers,
+        ...(!currentHash || currentHash !== candidateHash
+          ? ["Build Plan content changed during automatic verification."]
+          : []),
+      ];
 
-        const validation = await validateBuildPlanForConfirmation(tx as PrismaClient, tenderId, userId, items);
-        const currentHash = await computeTenderBuildPlanHash(tx as PrismaClient, tenderId, userId, items);
-        const blockers = [
-          ...validation.blockers,
-          ...(!currentHash || currentHash !== candidateHash
-            ? ["Build Plan content changed during automatic verification."]
-            : []),
-        ];
-
-        if (blockers.length > 0 || !validation.ok || !currentHash) {
-          const validationUpdate = await (tx as any).buildPlan.updateMany({
-            where: {
-              id: candidateId,
-              status: "DRAFT",
-              revision: candidateRevision,
-              contentHash: candidateHash,
-            },
-            data: { validationJson: automaticValidationJson(blockers) },
-          });
-          if (validationUpdate.count === 0) {
-            return {
-              ok: false as const,
-              code: "BUILD_PLAN_AUTOMATION_CONFLICT",
-              message: "The Build Plan changed during automatic validation. Retry the Engine or rebuild the plan.",
-              status: 409,
-              authorizesGeneration: false as const,
-            };
-          }
-          return {
-            ok: false as const,
-            code: "BUILD_PLAN_AUTOMATION_BLOCKED",
-            message: "The automatically derived Build Plan could not be source-verified.",
-            status: 422,
-            blockers,
-            authorizesGeneration: false as const,
-          };
-        }
-
-        const verifiedAt = new Date();
-        const update = await (tx as any).buildPlan.updateMany({
+      if (blockers.length > 0 || !validation.ok || !currentHash) {
+        const validationUpdate = await (tx as any).buildPlan.updateMany({
           where: {
             id: candidateId,
             status: "DRAFT",
             revision: candidateRevision,
             contentHash: candidateHash,
           },
-          data: {
-            status: "CONFIRMED",
-            confirmedRevision: candidateRevision,
-            confirmedContentHash: currentHash,
-            confirmedById: null,
-            confirmedBy: AUTOMATIC_BUILD_PLAN_ACTOR,
-            confirmedAt: verifiedAt,
-            validationJson: automaticValidationJson(),
-          },
+          data: { validationJson: automaticValidationJson(blockers) },
         });
-        if (update.count === 0) {
+        if (validationUpdate.count === 0) {
           return {
             ok: false as const,
             code: "BUILD_PLAN_AUTOMATION_CONFLICT",
-            message: "The Build Plan changed before automatic verification could commit. Retry the Engine or rebuild the plan.",
+            message: "The Build Plan changed during automatic validation. Retry the Engine or rebuild the plan.",
             status: 409,
             authorizesGeneration: false as const,
           };
         }
-
         return {
-          ok: true as const,
-          planId: candidateId,
-          status: "CONFIRMED" as const,
-          revision: candidateRevision,
-          contentHash: currentHash,
-          items,
-          confirmationMode: "AUTOMATIC_SOURCE_GROUNDED" as const,
-          authorizesGeneration: true as const,
-          reusedCurrentPlan: false,
+          ok: false as const,
+          code: "BUILD_PLAN_AUTOMATION_BLOCKED",
+          message: "The automatically derived Build Plan could not be source-verified.",
+          status: 422,
+          blockers,
+          authorizesGeneration: false as const,
         };
-      }, { isolationLevel: "Serializable" });
-    } catch (error: any) {
-      if (error?.code === "P2034" && attempt < maxRetries) continue;
-      return {
-        ok: false,
-        code: error?.code === "P2034"
-          ? "BUILD_PLAN_AUTOMATION_CONFLICT"
-          : "BUILD_PLAN_AUTOMATION_INTERNAL_ERROR",
-        message: error?.code === "P2034"
-          ? "Automatic Build Plan verification conflicted repeatedly. Retry the Engine."
-          : "Automatic Build Plan verification failed due to an internal error.",
-        status: error?.code === "P2034" ? 409 : 500,
-        authorizesGeneration: false,
-      };
-    }
-  }
+      }
 
-  return {
-    ok: false,
-    code: "BUILD_PLAN_AUTOMATION_CONFLICT",
-    message: "Automatic Build Plan verification could not converge.",
-    status: 409,
-    authorizesGeneration: false,
-  };
+      const verifiedAt = new Date();
+      const update = await (tx as any).buildPlan.updateMany({
+        where: {
+          id: candidateId,
+          status: "DRAFT",
+          revision: candidateRevision,
+          contentHash: candidateHash,
+        },
+        data: {
+          status: "CONFIRMED",
+          confirmedRevision: candidateRevision,
+          confirmedContentHash: currentHash,
+          confirmedById: null,
+          confirmedBy: AUTOMATIC_BUILD_PLAN_ACTOR,
+          confirmedAt: verifiedAt,
+          validationJson: automaticValidationJson(),
+        },
+      });
+      if (update.count === 0) {
+        return {
+          ok: false as const,
+          code: "BUILD_PLAN_AUTOMATION_CONFLICT",
+          message: "The Build Plan changed before automatic verification could commit. Retry the Engine or rebuild the plan.",
+          status: 409,
+          authorizesGeneration: false as const,
+        };
+      }
+
+      return {
+        ok: true as const,
+        planId: candidateId,
+        status: "CONFIRMED" as const,
+        revision: candidateRevision,
+        contentHash: currentHash,
+        items,
+        confirmationMode: "AUTOMATIC_SOURCE_GROUNDED" as const,
+        authorizesGeneration: true as const,
+        reusedCurrentPlan: false,
+      };
+    }, { isolationLevel: "Serializable" }), BUILD_PLAN_RETRY);
+  } catch (error: unknown) {
+    const conflict = isPrismaWriteConflict(error);
+    return {
+      ok: false,
+      code: conflict ? "BUILD_PLAN_AUTOMATION_CONFLICT" : "BUILD_PLAN_AUTOMATION_INTERNAL_ERROR",
+      message: conflict
+        ? "Automatic Build Plan verification conflicted repeatedly. Retry the Engine."
+        : "Automatic Build Plan verification failed due to an internal error.",
+      status: conflict ? 409 : 500,
+      authorizesGeneration: false,
+    };
+  }
 }
