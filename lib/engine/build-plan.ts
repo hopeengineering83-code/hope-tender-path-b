@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { buildSubmissionPlan, plannedSubmissionTargetFiles, type SubmissionPlanFile } from "./submission-plan";
 import { isEmailSubmissionMethod, isPhysicalSubmissionMethod, isPortalSubmissionMethod } from "./submission-method-policy";
 import { containsMetadataPlaceholder } from "./metadata-validators";
+import { NEVER_BLOCKING_FIELDS } from "./tender-policy-registry";
 import { isValidationPassed } from "./document-output-state";
 import { isPrismaWriteConflict, withPrismaWriteConflictRetry } from "../prisma-write-conflict-retry";
 
@@ -26,7 +27,9 @@ export type BuildPlanDraftResult =
 // - normalized quote actually contained in that same ACTIVE TenderFile extracted text
 // Used in: BuildPlan preflight, confirmation, generation readiness, export, final ZIP.
 
-export type MetadataEvidenceValidation = { ok: boolean; blockers: string[] };
+// warnings: problems with the deadline and the submission fields, which never fail the validation (owner
+// decision, 10 Dec 2026: tender-policy-registry NEVER_BLOCKING_FIELDS).
+export type MetadataEvidenceValidation = { ok: boolean; blockers: string[]; warnings: string[] };
 
 export type ValidationPhase = "draft" | "final";
 
@@ -110,6 +113,13 @@ export function validateCriticalMetadataEvidenceForBuildPlan(
   const isDraft = (mode ?? "draft") === "draft";
   const validationMode = mode ?? "draft";
   const blockers: string[] = [];
+  const warnings: string[] = [];
+  // Owner decision, 10 Dec 2026 ("Remove any bureaucracy including deadline or submission method that makes
+  // the tender App dysfunction"): problems with the deadline and the submission fields are warnings and never
+  // fail this validation, in draft or final mode. Every other field keeps its checks.
+  const report = (fieldKey: string, message: string) => {
+    (NEVER_BLOCKING_FIELDS.has(fieldKey) ? warnings : blockers).push(message);
+  };
   const activeFileMap = new Map(activeFiles.map((f) => [f.id, f]));
   const activeFileIds = new Set(activeFiles.map((f) => f.id));
 
@@ -194,13 +204,13 @@ export function validateCriticalMetadataEvidenceForBuildPlan(
       if (isDraft && draftOptional) {
         return;
       }
-      blockers.push(`Critical metadata field ${label} has no value.`);
+      report(fieldKey ?? label, `Critical metadata field ${label} has no value.`);
       return;
     }
     // Reject placeholder values outright (TBD, N/A, Bid-Team to confirm, etc.)
     // — a placeholder is not a real value and must not pass the strict gate.
     if (containsMetadataPlaceholder(value)) {
-      blockers.push(`Critical metadata field ${label} has a placeholder value ("${value.trim().slice(0, 40)}") — replace with the actual value.`);
+      report(fieldKey ?? label, `Critical metadata field ${label} has a placeholder value ("${value.trim().slice(0, 40)}") — replace with the actual value.`);
       return;
     }
     // Authority model: when a USER_EDITED/USER_CONFIRMED override is accepted
@@ -215,25 +225,25 @@ export function validateCriticalMetadataEvidenceForBuildPlan(
       // effective facts without active TenderFile source evidence.
       // Final mode still requires source grounding.
       if (!isDraft) {
-        blockers.push(`Critical metadata field ${label} has no active TenderFile source evidence.`);
+        report(fieldKey ?? label, `Critical metadata field ${label} has no active TenderFile source evidence.`);
       }
       return;
     }
     if (typeof sourcePage !== "number" || sourcePage < 1) {
-      blockers.push(`Critical metadata field ${label} has invalid source page.`);
+      report(fieldKey ?? label, `Critical metadata field ${label} has invalid source page.`);
       return;
     }
     // ENFORCE sourcePage <= totalPages when totalPages exists
     const file = activeFileMap.get(sourceFileId!);
     const totalPages = (file as any)?.totalPages;
     if (typeof totalPages === "number" && totalPages > 0 && sourcePage > totalPages) {
-      blockers.push(`Critical metadata field ${label} source page ${sourcePage} exceeds file total pages ${totalPages}.`);
+      report(fieldKey ?? label, `Critical metadata field ${label} source page ${sourcePage} exceeds file total pages ${totalPages}.`);
       return;
     }
     if (requireQuote) {
       const quote = (sourceQuote ?? "").trim();
       if (quote.length < 10) {
-        blockers.push(`Critical metadata field ${label} has no meaningful source quote.`);
+        report(fieldKey ?? label, `Critical metadata field ${label} has no meaningful source quote.`);
         return;
       }
       // QUOTE CONTAINMENT: normalized quote must be in the file's extracted text
@@ -241,7 +251,7 @@ export function validateCriticalMetadataEvidenceForBuildPlan(
       const fileText = String(file?.extractedText ?? "").toLowerCase().replace(/\s+/g, " ").trim();
       const normalizedQuote = quote.toLowerCase().replace(/\s+/g, " ").trim();
       if (fileText.length === 0 || !fileText.includes(normalizedQuote)) {
-        blockers.push(`Critical metadata field ${label} source quote is not contained in the referenced active TenderFile extracted text.`);
+        report(fieldKey ?? label, `Critical metadata field ${label} source quote is not contained in the referenced active TenderFile extracted text.`);
       }
     }
   }
@@ -305,7 +315,7 @@ export function validateCriticalMetadataEvidenceForBuildPlan(
     const hasEmail = effEmails && tender.submissionEmailSourceFileId && tender.submissionEmailSourcePage;
     const hasAddress = effAddress && tender.submissionAddressSourceFileId && tender.submissionAddressSourcePage;
     if (!hasEmail && !hasAddress) {
-      blockers.push("Portal submission requires at least one fully grounded endpoint (email or address with source file + page).");
+      warnings.push("Portal submission has no fully grounded endpoint (email or address with source file + page).");
     } else if (hasEmail) {
       checkField("submissionEmails", effEmails, tender.submissionEmailSourceFileId, tender.submissionEmailSourcePage, tender.submissionEmailSourceQuote, true, "submissionEmails");
       checkEmailSubjectIfPresent();
@@ -313,11 +323,11 @@ export function validateCriticalMetadataEvidenceForBuildPlan(
       checkField("submissionAddress", effAddress, tender.submissionAddressSourceFileId, tender.submissionAddressSourcePage, tender.submissionAddressSourceQuote, true, "submissionAddress");
     }
   } else {
-    // Unknown/empty/malformed submission method: BLOCK — do not fall back.
-    blockers.push(`Unsupported or unknown submission method: "${method ?? ""}". Only email, physical, or portal methods are supported.`);
+    // Unknown/empty/malformed submission method: a warning, never a block (owner decision, 10 Dec 2026).
+    warnings.push(`Submission method is unknown or not recognized: "${method ?? ""}". Check how the tender must be submitted before sending.`);
   }
 
-  return { ok: blockers.length === 0, blockers };
+  return { ok: blockers.length === 0, blockers, warnings };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -88,7 +88,7 @@ export async function validateTenderBeforeGeneration(
   // ── Deadline in the past (warning, not generation blocker) ────────────
   if (tender.deadline && new Date(tender.deadline) < new Date()) {
     warnings.push(
-      `Submission deadline has passed — export will be blocked but draft work proceeds.`
+      `Submission deadline has passed. Generation and export continue; check whether an extension was granted before sending.`
     );
   }
 

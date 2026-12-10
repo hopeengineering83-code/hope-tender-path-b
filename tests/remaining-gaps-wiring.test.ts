@@ -92,11 +92,14 @@ describe("draft-final-gate-separation — module", () => {
     assert.ok(src.includes("donorAgency"), "donorAgency must be operational");
   });
 
-  it("defines submission-critical fields", () => {
+  it("defines submission-critical fields (client name and title; never the deadline or submission method)", async () => {
     assert.ok(src.includes("SUBMISSION_CRITICAL_FIELDS"), "must define submission-critical fields");
-    assert.ok(src.includes("clientName"), "clientName must be submission-critical");
-    assert.ok(src.includes("deadline"), "deadline must be submission-critical");
-    assert.ok(src.includes("submissionMethod"), "submissionMethod must be submission-critical");
+    const { SUBMISSION_CRITICAL_FIELDS } = await import("../lib/engine/draft-final-gate-separation");
+    assert.ok(SUBMISSION_CRITICAL_FIELDS.has("clientName"), "clientName must be submission-critical");
+    assert.ok(SUBMISSION_CRITICAL_FIELDS.has("title"), "title must be submission-critical");
+    // Owner decision, 10 Dec 2026: the deadline and the submission method never block.
+    assert.equal(SUBMISSION_CRITICAL_FIELDS.has("deadline"), false, "deadline must never be submission-critical");
+    assert.equal(SUBMISSION_CRITICAL_FIELDS.has("submissionMethod"), false, "submissionMethod must never be submission-critical");
   });
 
   it("operational warnings do not block draft", () => {

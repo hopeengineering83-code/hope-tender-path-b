@@ -32,9 +32,16 @@ import { CRITICAL_METADATA_FIELDS } from "../lib/engine/metadata-override";
 // ─── 1. Always-critical fields ───────────────────────────────────────────────
 
 describe("registry — always-critical fields", () => {
-  it("treats clientName, title, submissionMethod, submissionEndpoint, deadline, requiredDocuments as critical", () => {
-    for (const f of ["clientName", "title", "submissionMethod", "submissionEndpoint", "deadline", "requiredDocuments"]) {
+  it("treats clientName, title, requiredDocuments as critical", () => {
+    for (const f of ["clientName", "title", "requiredDocuments"]) {
       assert.equal(isCriticalField(f), true, `${f} should be critical`);
+    }
+  });
+
+  it("never treats the deadline or the submission method / endpoint as critical (owner decision, 10 Dec 2026)", () => {
+    for (const f of ["submissionMethod", "submissionEndpoint", "deadline"]) {
+      assert.equal(isCriticalField(f), false, `${f} must never block`);
+      assert.equal(NON_CRITICAL_FIELDS.has(f), true, `${f} is a warning`);
     }
   });
 });
@@ -57,25 +64,25 @@ describe("registry — reconciles previously-conflicting lists", () => {
 // ─── 3. Conditionally-critical fields depend on submission method ─────────────
 
 describe("registry — conditionally-critical fields", () => {
-  it("makes submissionAddress critical only for physical/sealed methods", () => {
-    assert.equal(isConditionallyCriticalField("submissionAddress", { submissionMethod: "Sealed envelope, hand delivery" }), true);
+  // Owner decision, 10 Dec 2026 ("Remove any bureaucracy including deadline or submission method that makes the
+  // tender App dysfunction"): the submission address, emails and subject were conditionally critical; they now
+  // never block, whatever the method.
+  it("never makes submissionAddress critical, even for physical/sealed methods", () => {
+    assert.equal(isConditionallyCriticalField("submissionAddress", { submissionMethod: "Sealed envelope, hand delivery" }), false);
     assert.equal(isConditionallyCriticalField("submissionAddress", { submissionMethod: "Email submission" }), false);
-    assert.equal(isCriticalField("submissionAddress", { submissionMethod: "courier delivery" }), true);
+    assert.equal(isCriticalField("submissionAddress", { submissionMethod: "courier delivery" }), false);
     assert.equal(isCriticalField("submissionAddress", { submissionMethod: "online portal" }), false);
   });
 
-  it("makes submissionEmails critical only for email methods (the validator hard-requires a grounded email endpoint)", () => {
-    assert.equal(isConditionallyCriticalField("submissionEmails", { submissionMethod: "Email submission" }), true);
-    assert.equal(isConditionallyCriticalField("submissionEmails", { submissionMethod: "EMAIL_SUBMISSION" }), true);
+  it("never makes submissionEmails critical, even for email methods", () => {
+    assert.equal(isConditionallyCriticalField("submissionEmails", { submissionMethod: "Email submission" }), false);
+    assert.equal(isConditionallyCriticalField("submissionEmails", { submissionMethod: "EMAIL_SUBMISSION" }), false);
     assert.equal(isConditionallyCriticalField("submissionEmails", { submissionMethod: "Sealed envelope" }), false);
     assert.equal(isConditionallyCriticalField("submissionEmails", { submissionMethod: "online portal" }), false);
   });
 
-  it("makes submissionEmailSubject critical only for email methods with explicit requirement", () => {
-    // Email subject is critical ONLY when the tender explicitly requires it,
-    // NOT merely because the submission method contains "email".
-    assert.equal(isConditionallyCriticalField("submissionEmailSubject", { submissionMethod: "Email to procurement@x.org", requiresEmailSubjectExplicitlyStated: true }), true);
-    // Without explicit requirement, NOT critical even for email method
+  it("never makes submissionEmailSubject critical, even when the tender explicitly requires it", () => {
+    assert.equal(isConditionallyCriticalField("submissionEmailSubject", { submissionMethod: "Email to procurement@x.org", requiresEmailSubjectExplicitlyStated: true }), false);
     assert.equal(isConditionallyCriticalField("submissionEmailSubject", { submissionMethod: "Email to procurement@x.org" }), false);
     assert.equal(isConditionallyCriticalField("submissionEmailSubject", { submissionMethod: "Sealed envelope" }), false);
   });
@@ -88,9 +95,9 @@ describe("registry — conditionally-critical fields", () => {
 // ─── 4. Deadline can never be marked Not Applicable ───────────────────────────
 
 describe("registry — NEVER_NOT_APPLICABLE", () => {
-  it("forbids marking the deadline Not Applicable", () => {
-    assert.equal(NEVER_NOT_APPLICABLE.has("deadline"), true);
-    assert.equal(canBeNotApplicable("deadline"), false);
+  it("allows marking the deadline Not Applicable (owner decision, 10 Dec 2026: it never blocks)", () => {
+    assert.equal(NEVER_NOT_APPLICABLE.has("deadline"), false);
+    assert.equal(canBeNotApplicable("deadline"), true);
   });
 
   it("allows non-critical fields to be marked Not Applicable", () => {
@@ -153,10 +160,16 @@ describe("registry — user-facing labels", () => {
 // ─── 8. Gate consequences follow criticality ──────────────────────────────────
 
 describe("registry — gate consequences", () => {
-  it("critical fields block generation and export", () => {
-    const c = gateConsequenceForField("deadline");
+  it("critical fields block export, not draft generation", () => {
+    const c = gateConsequenceForField("clientName");
     assert.equal(c.blocksGeneration, false, "metadata does not block draft generation");
     assert.equal(c.blocksExport, true);
+  });
+
+  it("the deadline blocks neither generation nor export (owner decision, 10 Dec 2026)", () => {
+    const c = gateConsequenceForField("deadline");
+    assert.equal(c.blocksGeneration, false);
+    assert.equal(c.blocksExport, false);
   });
 
   it("non-critical fields do not block generation or export", () => {

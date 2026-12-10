@@ -50,13 +50,14 @@ import {
   isPhysicalSubmissionMethod,
   isEmailSubmissionMethod,
 } from "./submission-method-policy";
+import { NEVER_BLOCKING_FIELDS } from "./tender-policy-registry";
 
 // Criticality classification here is kept in lock-step with the canonical
 // tender-policy registry (lib/engine/tender-policy-registry.ts), which imports
 // this module's submission-method predicates. The always-critical set enforced
-// at runtime below — clientName, title, submissionMethod, submissionEndpoint,
-// deadline, requiredDocuments, plus submissionAddress when the method is
-// physical — is exactly the registry's set. evaluationCriteria and reference
+// at runtime below — clientName, title, requiredDocuments — is exactly the
+// registry's set. Deadline and submission method / endpoint / address are
+// warnings only (owner decision, 10 Dec 2026: NEVER_BLOCKING_FIELDS). evaluationCriteria and reference
 // are non-critical in both (Manual Override & Evidence Policy point 7).
 export type CriticalMetadataField =
   | "clientName"
@@ -73,6 +74,10 @@ export type CriticalMetadataField =
   | "proposalValidity";
 
 export type NonCriticalMetadataField =
+  // Deadline and submission method / endpoint: warnings only (owner decision, 10 Dec 2026).
+  | "deadline"
+  | "submissionMethod"
+  | "submissionEndpoint"
   | "reference"
   | "clientContactName"
   | "clientContactEmail"
@@ -338,21 +343,30 @@ export function assessTenderMetadataCompleteness(
 
   // Accept either clientName or procuringEntityName — if the AI set procuringEntityName
   // but the back-fill into clientName hasn't run yet, do not block generation.
+  // Defined before use: deadline and submission fields are non-critical (owner decision, 10 Dec 2026).
+  const checkNonCritical = (field: NonCriticalMetadataField, value: unknown, reason: string) => {
+    if (!isValidPresent(value) && !isOverrideResolved(field)) {
+      missingNonCritical.push({ field, reason });
+    }
+  };
   const effectiveClientName = input.clientName || input.procuringEntityName;
   checkCritical("clientName", effectiveClientName, "Client / procuring entity name is required for cover letter and declarations.");
   checkCritical("title", input.title, "Tender title is required throughout the proposal.");
-  checkCritical("submissionMethod", input.submissionMethod, "Submission method (portal / sealed envelope / email) drives package mode and final ZIP behaviour.");
+  // Deadline and submission method / endpoint never block (owner decision, 10 Dec 2026: "Remove any
+  // bureaucracy including deadline or submission method that makes the tender App dysfunction"). A missing
+  // value is a warning, and stays missing in the documents (never invented).
+  checkNonCritical("submissionMethod", input.submissionMethod, "Submission method (portal / sealed envelope / email) was not found. Check the tender and add it before sending; the package is still prepared.");
   // submissionEndpoint = either an email list, a submission address, or a portal URL
   const hasAnyEndpoint = isValidPresent(input.submissionEmails) || isValidPresent(input.submissionAddress);
   if (!hasAnyEndpoint) {
     const endpointField = "submissionEndpoint";
     if (isNotApplicable(endpointField)) {
-      notApplicableFields.push({ field: endpointField, reason: "Submission endpoint (email or address) is required for the cover letter and submission package label." });
+      notApplicableFields.push({ field: endpointField, reason: "Submission endpoint (email or address) was not found." });
     } else if (!isOverrideResolved(endpointField)) {
-      missingCritical.push({ field: endpointField, reason: "Submission endpoint (email or address) is required for the cover letter and submission package label." });
+      missingNonCritical.push({ field: endpointField, reason: "Submission endpoint (email or address) was not found. Add it before sending; the package is still prepared." });
     }
   }
-  checkCritical("deadline", input.deadline, "Submission deadline is required for scheduling and final approval rules.");
+  checkNonCritical("deadline", input.deadline, "Submission deadline was not found. Check the tender; the package is still prepared.");
   if ((input.requirementCount ?? 0) === 0) {
     const reqField = "requiredDocuments";
     if (!isOverrideResolved(reqField)) {
@@ -369,11 +383,6 @@ export function assessTenderMetadataCompleteness(
   }
 
   // ── Non-critical fields (surfaced as warnings, not blockers). ───────────
-  const checkNonCritical = (field: NonCriticalMetadataField, value: unknown, reason: string) => {
-    if (!isValidPresent(value) && !isOverrideResolved(field)) {
-      missingNonCritical.push({ field, reason });
-    }
-  };
 
   checkNonCritical("reference", input.reference, "Tender reference number improves identification on the cover letter.");
   checkNonCritical("clientContactName", input.clientContactName, "Client contact name is useful for cover letters and clarifications.");
@@ -383,7 +392,8 @@ export function assessTenderMetadataCompleteness(
   // cannot deliver without a verified delivery address. For email/portal methods
   // it remains a non-critical warning.
   if (isPhysicalSubmissionMethod(input.submissionMethod)) {
-    checkCritical("submissionAddress", input.submissionAddress, "Physical submission address is required when the submission method is sealed envelope / hard copy / physical delivery.");
+    // A warning, never a block (owner decision, 10 Dec 2026).
+    checkNonCritical("submissionAddress", input.submissionAddress, "Physical submission address was not found for a sealed-envelope / hard-copy tender. Add it before delivery; the package is still prepared.");
   } else {
     checkNonCritical("submissionAddress", input.submissionAddress, "Physical submission address is useful when sealed envelopes are required.");
   }
@@ -521,7 +531,11 @@ export function assessTenderMetadataCompleteness(
     notApplicableFields,
     invalidFields,
     blockingForGeneration: false, // Metadata never blocks draft work
-    blockingForExport: missingCritical.length > 0 || invalidFields.length > 0 || input.metadataContaminated === true,
+    // An invalid (placeholder) deadline or submission field is listed and kept out of the documents, but never
+    // blocks export (owner decision, 10 Dec 2026: NEVER_BLOCKING_FIELDS).
+    blockingForExport: missingCritical.length > 0
+      || invalidFields.some((f) => !NEVER_BLOCKING_FIELDS.has(f.field))
+      || input.metadataContaminated === true,
     placeholderCount,
     deadlinePassed,
     notes,

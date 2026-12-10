@@ -259,8 +259,8 @@ describe("resolver — NOT_APPLICABLE / NOT_STATED cannot unblock critical field
     assert.equal(r.hasExportBlocker, true); // Final IS blocked
   });
 
-  it("NOT_STATED on deadline (IGNORED_WITH_REASON) blocks FINAL export only — draft proceeds", () => {
-    // Authority model: IGNORED_WITH_REASON on a critical field blocks FINAL export only.
+  it("NOT_STATED on deadline (IGNORED_WITH_REASON) does not block FINAL export (owner decision, 10 Dec 2026)", () => {
+    // The deadline never blocks: a tender with no deadline in the document can be packaged.
     const r = resolveCanonicalFieldState({
       tender: makeTender({ deadline: null, deadlineSourceFileId: null, deadlineSourcePage: null, deadlineSourceQuote: null }),
       overrides: [{
@@ -276,6 +276,7 @@ describe("resolver — NOT_APPLICABLE / NOT_STATED cannot unblock critical field
     });
     const f = r.fields.find((x) => x.fieldKey === "deadline")!;
     assert.equal(f.status, "NOT_STATED");
-    assert.equal(r.hasExportBlocker, true); // Final IS blocked
+    assert.equal(f.blockerReason, null);
+    assert.equal(f.exportEligible, true);
   });
 });

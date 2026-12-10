@@ -116,7 +116,7 @@ describe("canonical resolver — CONDITIONAL_OR_UNSCHEDULED ledger authority sta
     assert.equal(r.hasExportBlocker, false);
   });
 
-  it("a CRITICAL field with a conditional ledger fact blocks FINAL export with an explanatory reason (draft proceeds)", () => {
+  it("a conditional deadline is a warning with an explanatory reason, not an export block (owner decision, 10 Dec 2026)", () => {
     const r = resolve(cleanTender({ deadline: null }), {
       ledgerFacts: [{
         semanticKey: "deadline",
@@ -134,18 +134,16 @@ describe("canonical resolver — CONDITIONAL_OR_UNSCHEDULED ledger authority sta
     });
     const f = field(r, "deadline");
     assert.equal(f.status, "CONDITIONAL_OR_UNSCHEDULED");
-    assert.notEqual(f.blockerReason, null);
-    assert.match(f.blockerReason, /conditionally or without a firm schedule/);
-    assert.equal(r.hasExportBlocker, true);
-    // Per-field generationEligible is false for any blocked critical field
-    // without a manual override -- same as every other blocking status
-    // (e.g. MANUAL_OVERRIDE_CONFIRMATION_REQUIRED). The "draft is never
-    // blocked by metadata" principle applies at the aggregate gate level
-    // (hasGenerationBlocker), not this per-field flag.
-    assert.equal(f.generationEligible, false);
+    // The deadline never blocks (NEVER_BLOCKING_FIELDS): the reason is kept, as a warning.
+    assert.equal(f.blockerReason, null);
+    assert.match(f.warningReason ?? "", /conditionally or without a firm schedule/);
+    assert.equal(r.hasExportBlocker, false);
+    assert.equal(f.exportEligible, true);
+    // It still never counts as a firm, complete value.
+    assert.equal(f.isValid, false);
   });
 
-  it("a critical conditional field blocks export even if the tender's own scalar source-evidence columns are populated", () => {
+  it("a conditional deadline never blocks export, even with the tender's own scalar source-evidence columns populated", () => {
     // Defends against the edge case where isGrounded (raw scalar evidence)
     // is true independent of the ledger's own conditional classification --
     // the explicit CONDITIONAL_OR_UNSCHEDULED + isCritical disjunct in
@@ -170,7 +168,8 @@ describe("canonical resolver — CONDITIONAL_OR_UNSCHEDULED ledger authority sta
         confirmationBasis: null,
       }],
     });
-    assert.equal(r.hasExportBlocker, true);
+    assert.equal(r.hasExportBlocker, false);
+    assert.equal(field(r, "deadline").blockerReason, null);
   });
 
   it("effectiveValid and effectiveGrounded are both false for a conditional field (never counts as a complete/ready value)", () => {

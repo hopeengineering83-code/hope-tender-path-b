@@ -11,6 +11,7 @@
 
 import {
   ALWAYS_CRITICAL_FIELDS,
+  NEVER_BLOCKING_FIELDS,
   NEVER_NOT_APPLICABLE,
   isCriticalField,
   fieldDisplayLabel,
@@ -597,6 +598,10 @@ export function resolveCanonicalFieldState(input: CanonicalResolverInput): Canon
       status = "CONDITIONAL_OR_UNSCHEDULED";
       if (isCritical) {
         blockerReason = `Field "${label}" is stated conditionally or without a firm schedule in the tender source. Critical fields remain blocked until confirmed with a firm value.`;
+      } else {
+        // e.g. a deadline "to be scheduled after the pre-bid meeting": shown with a warning, never a block
+        // (the deadline never blocks: owner decision, 10 Dec 2026).
+        warningReason = `Field "${label}" is stated conditionally or without a firm schedule in the tender source. Confirm the firm value when it is announced.`;
       }
     } else if (tender.metadataContaminated === true && ENTITY_IDENTITY_FIELDS.has(fieldKey) && effectiveStr) {
       if (overrideMatchesGroundedSourceCheck()) {
@@ -672,6 +677,15 @@ export function resolveCanonicalFieldState(input: CanonicalResolverInput): Canon
       }
     }
 
+    // Owner decision, 10 Dec 2026 (NEVER_BLOCKING_FIELDS): the deadline and the submission fields never
+    // block any stage. Whatever is wrong with them (missing, conditional, contaminated, invalid, ungrounded)
+    // is shown as a warning instead; an unusable value is still left out of generated documents.
+    const neverBlocking = NEVER_BLOCKING_FIELDS.has(fieldKey);
+    if (neverBlocking && blockerReason) {
+      warningReason = warningReason ?? blockerReason;
+      blockerReason = null;
+    }
+
     const contaminated = status === "PORTAL_CONTAMINATION";
     const candidateUnconfirmed = status === "MANUAL_OVERRIDE_CONFIRMATION_REQUIRED";
     const conditionalOrUnscheduled = status === "CONDITIONAL_OR_UNSCHEDULED";
@@ -722,7 +736,7 @@ export function resolveCanonicalFieldState(input: CanonicalResolverInput): Canon
     // status (contamination, placeholder, invalid format). Non-indispensable
     // critical fields that are simply absent (NOT_STATED) do NOT block.
     const isIndispensable = INDISPENSABLE_FINAL_DELIVERY_FIELDS.has(fieldKey);
-    const exportHardBlockReasons =
+    const exportHardBlockReasons = !neverBlocking && (
       status === "PORTAL_CONTAMINATION" ||
       status === "INTERNAL_PLACEHOLDER" ||
       status === "GENERIC_FIELD_LABEL" ||
@@ -734,7 +748,7 @@ export function resolveCanonicalFieldState(input: CanonicalResolverInput): Canon
       (status === "CONDITIONAL_OR_UNSCHEDULED" && isCritical) ||
       (isCritical && !isManualValuePresent && isBlocked && !isGrounded) ||
       (isIndispensable && !effectiveStr?.trim() && !override) || // only indispensable fields block when empty
-      (isCritical && isManualValuePresent && !isGrounded && !(auditSufficientForFinal(override, fieldKey, policyCtx)));
+      (isCritical && isManualValuePresent && !isGrounded && !(auditSufficientForFinal(override, fieldKey, policyCtx))));
 
     const generationEligible = !draftHardBlockReasons && (!isBlocked || (!isCritical && status !== "BLOCKED") || isManualValuePresent);
     const exportEligible = !exportHardBlockReasons && (!isBlocked || (!isCritical && status !== "BLOCKED") || (isManualValuePresent && auditSufficientForFinal(override, fieldKey, policyCtx)));
@@ -838,17 +852,11 @@ export function resolveCanonicalFieldState(input: CanonicalResolverInput): Canon
       fieldsToBlock = [addressField];
     }
     if (portalBlockReason && fieldsToBlock.length > 0) {
+      // Owner decision, 10 Dec 2026 (NEVER_BLOCKING_FIELDS): an ungrounded portal endpoint is a warning,
+      // never a block. The submission email / address fields are both never-blocking.
       for (const f of fieldsToBlock) {
-        if (f.blockerReason === null) blockedCount++;
-        f.blockerReason = f.blockerReason ?? portalBlockReason;
-        // Authority model: portal endpoint without grounding blocks FINAL
-        // export only (not draft). Draft work proceeds so the user can
-        // manually enter the endpoint.
-        f.exportEligible = false;
-        f.zipEligible = false;
+        f.warningReason = f.warningReason ?? portalBlockReason;
       }
-      hasExportBlocker = true;
-      hasZipBlocker = true;
     }
   }
 

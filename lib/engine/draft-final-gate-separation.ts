@@ -72,12 +72,11 @@ export function isOperationalWarning(field: string): boolean {
 
 // ─── Submission-critical blockers (block only final export) ─────────────────
 
+// Deadline and submission method / endpoint are not here: by owner decision of 10 Dec 2026 they never block
+// (tender-policy-registry.ts NEVER_BLOCKING_FIELDS); they are warnings.
 export const SUBMISSION_CRITICAL_FIELDS = new Set([
   "clientName",
   "title",
-  "deadline",
-  "submissionMethod",
-  "submissionEndpoint",
 ]);
 
 /**

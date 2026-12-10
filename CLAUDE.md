@@ -171,7 +171,14 @@ AI Analyze must extract and display **all available client details** from the te
 - If a field is missing from the tender source, mark it `MISSING_SOURCE` and require manual confirmation.
 - If multiple client names appear, distinguish: procuring entity, project owner, funder/donor, implementing agency, and consultant/client contact.
 - If the extracted client name is polluted by unrelated tender portal text, navigation text, old tender alerts, or unrelated tenders, flag it as **contaminated** and block final generation until corrected.
-- Client/procuring entity, submission method, submission endpoint/email/address, and deadline are **critical fields** and must block final generation/export when missing or invalid.
+- Client/procuring entity is a **critical field** and must block final generation/export when missing or invalid.
+- **Owner decision, 10 Dec 2026** (hope-one-agent Issue #39): "Remove any bureaucracy including deadline or submission
+  method that makes the tender App dysfunction." The deadline and the submission method / endpoint / email / address /
+  email subject **never block** any stage (Build Plan, generation, validation, Final Submission Check, export, Final
+  ZIP), whether missing, unparsed, conflicting, placeholder, ungrounded or past. Each problem is a visible warning, a
+  missing value stays missing in the documents (never invented), and `NEVER_BLOCKING_FIELDS` in
+  `lib/engine/tender-policy-registry.ts` is the single list. Do not re-add these blocks. Automatic *sending* by the
+  owner's delegate keeps its own proof rule (`OWNER_AUTOMATION_CONTRACT.md`), because it needs a real recipient.
 
 ---
 
@@ -238,16 +245,18 @@ If extraction is weak, AI Analyze must **not** silently produce a confident resu
 1. Page extraction is acceptable
 2. Client/procuring details are extracted or manually confirmed
 3. Mandatory requirements are extracted
-4. Submission instructions are extracted
-5. Required documents/forms are extracted or derived
-6. Submission plan is built/confirmed
+4. Required documents/forms are extracted or derived
+5. Submission plan is built/confirmed
+
+Submission instructions that were not extracted are a warning, not a block (owner decision, 10 Dec 2026).
 
 **Export / ZIP gate** — blocked when:
 
 - page extraction is poor,
 - total page count is unknown,
 - important pages failed extraction,
-- submission instructions/evaluation criteria/client details were not extracted,
+- evaluation criteria/client details were not extracted (submission instructions, the submission method and the
+  deadline are warnings only: owner decision, 10 Dec 2026),
 - AI Analyze was based on incomplete extraction,
 - required documents cannot be derived because pages are missing/weak.
 

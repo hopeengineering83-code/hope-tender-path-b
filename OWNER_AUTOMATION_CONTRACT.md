@@ -55,6 +55,13 @@ can do"*, and, asked how ChatGPT should handle the two manual stages, chose **"C
   proposal waits for the owner (`lib/engine/automatic-email-submission-proof.ts`). A stricter variant that required
   exact labelled lines was considered and not chosen.
 
+- **Deadline and submission method never stop the workflow** (owner decision, 10 Dec 2026, hope-one-agent Issue #39:
+  "Remove any bureaucracy including deadline or submission method that makes the tender App dysfunction"). A missing,
+  unparsed, conflicting, ungrounded or past deadline, and a missing or unrecognized submission method, email, address or
+  subject, are warnings at every stage through the Final ZIP (`NEVER_BLOCKING_FIELDS`,
+  `lib/engine/tender-policy-registry.ts`). Missing values stay missing in the documents. Sending by the delegate keeps
+  the proof rule above.
+
 ### Automatic stages after Run Engine (no user action required)
 
 After successful Run Engine, the following stages continue automatically through durable workers with no additional routine approvals or buttons:

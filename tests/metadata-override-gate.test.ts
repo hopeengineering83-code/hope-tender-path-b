@@ -29,7 +29,7 @@ function fullInput(overrides: Partial<MetadataCompletenessInput> = {}): Metadata
 }
 
 describe("metadata-override-gate", () => {
-  it("submissionEmails missing, method is EMAIL, no override → endpoint check blocking", () => {
+  it("submissionEmails missing, method is EMAIL, no override → endpoint is a warning, not a block (owner decision, 10 Dec 2026)", () => {
     const input = fullInput({
       submissionMethod: "EMAIL",
       submissionEmails: null,
@@ -37,7 +37,8 @@ describe("metadata-override-gate", () => {
     });
 
     const report = assessTenderMetadataCompleteness(input);
-    assert.ok(report.missingCritical.some((f) => f.field === "submissionEndpoint"));
+    assert.equal(report.missingCritical.some((f) => f.field === "submissionEndpoint"), false);
+    assert.ok(report.missingNonCritical.some((f) => f.field === "submissionEndpoint"));
     assert.equal(report.blockingForGeneration, false);
   });
 

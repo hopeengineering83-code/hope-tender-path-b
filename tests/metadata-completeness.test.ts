@@ -128,13 +128,14 @@ describe("metadata completeness — placeholder blocking", () => {
     assert.equal(result.invalidFields.length, 0, "no invalid fields expected");
   });
 
-  it("blocks when deadline is missing", () => {
+  it("a missing deadline is a warning, never a block (owner decision, 10 Dec 2026)", () => {
     const result = assessTenderMetadataCompleteness({
       ...PASSING_INPUT,
       deadline: null,
     });
     assert.equal(result.blockingForGeneration, false);
-    assert.ok(result.missingCritical.some((f) => f.field === "deadline"));
+    assert.equal(result.missingCritical.some((f) => f.field === "deadline"), false);
+    assert.ok(result.missingNonCritical.some((f) => f.field === "deadline"));
   });
 
   it("blocks when no requirements extracted", () => {
@@ -146,14 +147,15 @@ describe("metadata completeness — placeholder blocking", () => {
     assert.ok(result.missingCritical.some((f) => f.field === "requiredDocuments"));
   });
 
-  it("blocks when no submission endpoint is available", () => {
+  it("a missing submission endpoint is a warning, never a block (owner decision, 10 Dec 2026)", () => {
     const result = assessTenderMetadataCompleteness({
       ...PASSING_INPUT,
       submissionEmails: null,
       submissionAddress: null,
     });
     assert.equal(result.blockingForGeneration, false);
-    assert.ok(result.missingCritical.some((f) => f.field === "submissionEndpoint"));
+    assert.equal(result.missingCritical.some((f) => f.field === "submissionEndpoint"), false);
+    assert.ok(result.missingNonCritical.some((f) => f.field === "submissionEndpoint"));
   });
 
   it("passes with physical address instead of email as submission endpoint", () => {

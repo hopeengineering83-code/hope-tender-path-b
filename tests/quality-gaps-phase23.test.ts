@@ -59,28 +59,32 @@ describe("phase 23 — isPhysicalSubmissionMethod detection", () => {
 
 // ── submissionAddress critical escalation ─────────────────────────────────────
 
+// Owner decision, 10 Dec 2026 ("Remove any bureaucracy including deadline or submission method that makes the
+// tender App dysfunction"): a missing submission address is a warning for every method, never critical.
 describe("phase 23 — submissionAddress becomes CRITICAL for physical methods", () => {
-  it("missing submissionAddress blocks generation when method is Sealed envelope", () => {
+  it("missing submissionAddress is a warning, not critical, when method is Sealed envelope", () => {
     const result = assessTenderMetadataCompleteness({
       title: "Road Construction RFP",
       clientName: "Ministry of Works",
       submissionMethod: "Sealed envelope",
       deadline: new Date(Date.now() + 86400000),
     } as any);
-    const found = result.missingCritical.some((f) => f.field === "submissionAddress");
-    assert.ok(found, "submissionAddress must appear in missingCritical when method is sealed envelope and address is missing");
-    assert.equal(result.blockingForGeneration, false, "missing submissionAddress on sealed-envelope tender must block generation");
+    assert.equal(result.missingCritical.some((f) => f.field === "submissionAddress"), false);
+    assert.ok(result.missingNonCritical.some((f) => f.field === "submissionAddress"), "reported as a warning");
+    assert.equal(result.blockingForGeneration, false);
+    // (blockingForExport stays true here only because this sample has no extracted requirements.)
+    assert.equal(result.missingCritical.some((f) => f.field === "submissionAddress"), false);
   });
 
-  it("missing submissionAddress blocks generation when method is Hard copy", () => {
+  it("missing submissionAddress is a warning, not critical, when method is Hard copy", () => {
     const result = assessTenderMetadataCompleteness({
       title: "IT Procurement",
       clientName: "ICT Authority",
       submissionMethod: "Hard copy only",
       deadline: new Date(Date.now() + 86400000),
     } as any);
-    const found = result.missingCritical.some((f) => f.field === "submissionAddress");
-    assert.ok(found, "submissionAddress must appear in missingCritical for hard copy method");
+    assert.equal(result.missingCritical.some((f) => f.field === "submissionAddress"), false);
+    assert.ok(result.missingNonCritical.some((f) => f.field === "submissionAddress"), "reported as a warning");
   });
 
   it("provided submissionAddress does not block generation on sealed envelope method", () => {
@@ -137,15 +141,15 @@ describe("phase 23 — submissionAddress becomes CRITICAL for physical methods",
 // ── Regression: existing completeness checks unchanged ────────────────────────
 
 describe("phase 23 — regression: existing metadata completeness checks unchanged", () => {
-  it("submissionEndpoint still blocks when both email and address are missing", () => {
+  it("a missing submission endpoint is a warning, not a block (owner decision, 10 Dec 2026)", () => {
     const result = assessTenderMetadataCompleteness({
       title: "Test",
       clientName: "Client",
       submissionMethod: "Email",
       deadline: new Date(Date.now() + 86400000),
     } as any);
-    const found = result.missingCritical.some((f) => f.field === "submissionEndpoint" || f.field === "submissionAddress");
-    assert.ok(found, "missing submission endpoint must still block");
+    assert.equal(result.missingCritical.some((f) => f.field === "submissionEndpoint" || f.field === "submissionAddress"), false);
+    assert.ok(result.missingNonCritical.some((f) => f.field === "submissionEndpoint"), "reported as a warning");
   });
 
   it("hasAnyEndpoint passes when submissionAddress is set (non-physical method)", () => {

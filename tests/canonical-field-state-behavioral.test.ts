@@ -90,9 +90,11 @@ describe("canonical resolver — behavioral gate decisions", () => {
         deadlineSourceQuote: null,
         deadlineSourceFileId: null,
     }));
-    assert.equal(r.hasExportBlocker, true); // Final IS blocked
+    assert.equal(r.hasExportBlocker, true); // Final IS blocked (by the ungrounded title)
     assert.notEqual(field(r, "title").blockerReason, null);
-    assert.notEqual(field(r, "deadline").blockerReason, null);
+    // Owner decision, 10 Dec 2026: the deadline never blocks; its missing evidence is a warning.
+    assert.equal(field(r, "deadline").blockerReason, null);
+    assert.notEqual(field(r, "deadline").warningReason, null);
   });
 
   it("blocks FINAL export when a critical field (clientName) is missing with no override — draft proceeds", () => {
@@ -109,14 +111,15 @@ describe("canonical resolver — behavioral gate decisions", () => {
     assert.ok(field(r, "clientName").blockerReason !== null);
   });
 
-  it("blocks FINAL export when deadline is marked NOT_APPLICABLE (never-N/A field) — draft proceeds", () => {
-    // Authority model: NOT_APPLICABLE on a never-N/A field blocks FINAL export only.
-    // Draft work proceeds (the tender can still be analyzed, requirements extracted, etc.).
+  it("a deadline marked NOT_APPLICABLE does not block FINAL export (owner decision, 10 Dec 2026)", () => {
+    // The deadline was a never-N/A field that blocked export. Since the owner decision of 10 Dec 2026 it never
+    // blocks: a rolling or open-ended tender can be packaged.
+    const baseline = resolve(cleanTender());
     const r = resolve(cleanTender(), {
       overrides: [{ field: "deadline", fieldState: "NOT_APPLICABLE", overrideValue: null, reason: "x", overriddenBy: "u", createdAt: new Date() }],
     });
-    assert.ok(field(r, "deadline").blockerReason !== null);
-    assert.equal(r.hasExportBlocker, true); // Final IS blocked
+    assert.equal(field(r, "deadline").blockerReason, null);
+    assert.equal(r.hasExportBlocker, baseline.hasExportBlocker);
   });
 
   it("blocks FINAL export when an always-critical field is marked NOT_APPLICABLE — draft proceeds", () => {

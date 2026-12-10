@@ -172,15 +172,16 @@ describe("tender-fact-authority — field classification", () => {
   it("isSubmissionCriticalField identifies always-critical fields", () => {
     assert.equal(isSubmissionCriticalField("clientName"), true);
     assert.equal(isSubmissionCriticalField("title"), true);
-    assert.equal(isSubmissionCriticalField("deadline"), true);
-    assert.equal(isSubmissionCriticalField("submissionMethod"), true);
-    assert.equal(isSubmissionCriticalField("submissionEndpoint"), true);
+    // Owner decision, 10 Dec 2026: the deadline and the submission method / endpoint never block.
+    assert.equal(isSubmissionCriticalField("deadline"), false);
+    assert.equal(isSubmissionCriticalField("submissionMethod"), false);
+    assert.equal(isSubmissionCriticalField("submissionEndpoint"), false);
   });
 
-  it("isConditionallySubmissionCritical identifies method-dependent fields", () => {
-    assert.equal(isConditionallySubmissionCritical("submissionEmails", POLICY_CTX_EMAIL), true);
+  it("no submission endpoint field is ever conditionally critical (owner decision, 10 Dec 2026)", () => {
+    assert.equal(isConditionallySubmissionCritical("submissionEmails", POLICY_CTX_EMAIL), false);
     assert.equal(isConditionallySubmissionCritical("submissionEmails", POLICY_CTX_PHYSICAL), false);
-    assert.equal(isConditionallySubmissionCritical("submissionAddress", POLICY_CTX_PHYSICAL), true);
+    assert.equal(isConditionallySubmissionCritical("submissionAddress", POLICY_CTX_PHYSICAL), false);
     assert.equal(isConditionallySubmissionCritical("submissionAddress", POLICY_CTX_EMAIL), false);
   });
 });

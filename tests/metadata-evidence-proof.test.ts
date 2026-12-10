@@ -158,15 +158,14 @@ describe("Canonical metadata evidence — real PostgreSQL proof", () => {
     await cleanup(tender.id, user.id);
   });
 
-  it("portal tender with ungrounded endpoint blocks draft", async () => {
+  it("portal tender with ungrounded endpoint still gets a draft Build Plan (owner decision, 10 Dec 2026)", async () => {
+    // An ungrounded submission endpoint is a warning, never a block: "Remove any bureaucracy including deadline
+    // or submission method that makes the tender App dysfunction."
     const { user, tender } = await createTenderWithMetadata("portal-ungrounded", { submissionMethod: "online portal submission" });
     // Remove source grounding for both endpoints
     await prisma.tender.update({ where: { id: tender.id }, data: { submissionEmailSourceFileId: null, submissionAddressSourceFileId: null } });
     const result = await buildDraftBuildPlan(prisma, tender.id, user.id);
-    assert.ok(!result.ok, "Portal with no grounded endpoint should block");
-    if (!result.ok) {
-      assert.notEqual(result.code, "TENDER_NOT_FOUND", "Must not return false 404");
-    }
+    assert.ok(result.ok, `Portal with no grounded endpoint must still build: ${JSON.stringify(result)}`);
     await cleanup(tender.id, user.id);
   });
 
