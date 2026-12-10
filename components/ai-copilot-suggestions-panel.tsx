@@ -96,7 +96,7 @@ export async function AICopilotSuggestionsPanel({ tenderId }: { tenderId: string
       });
     }
 
-    // 3b. Missing submission method or endpoint (email/address) — blocks export
+    // 3b. Missing submission method or endpoint (email/address) — advisory only, never blocks (owner, 10 Dec 2026)
     if (suggestions.length < 6 && tender.analysisSummary) {
       const noMethod = !tender.submissionMethod;
       const hasEmailMethod = /email/i.test(tender.submissionMethod ?? "");
@@ -111,7 +111,7 @@ export async function AICopilotSuggestionsPanel({ tenderId }: { tenderId: string
             ? "Submission method not extracted — advisory only, does not block."
             : emailMissing
             ? "Submission email not extracted — advisory only, does not block."
-            : "Submission address is missing for physical submission — required before export.",
+            : "Submission address is missing for physical submission — advisory only, does not block. Add it before delivery.",
           priority: "HIGH",
         });
       }

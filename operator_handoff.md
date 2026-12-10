@@ -44,6 +44,7 @@ Never claim a fix is complete unless the stated tests passed.
 
 | Owner tool | Branch / PR | Scope | Locked files or areas | Status | Next action |
 |---|---|---|---|---|---|
+| Claude Code | `claude/deadline-submission-never-block` (draft PR) | Owner decision 10 Dec 2026: deadline and submission method / endpoint never block any stage (warnings) | lib/engine/tender-policy-registry.ts (NEVER_BLOCKING_FIELDS), canonical-field-state.ts, build-plan.ts (metadata validator warnings), export-readiness.ts, tender-metadata-completeness.ts, draft-final-gate-separation.ts, tender-applicability.ts, runtime-readiness-facts.ts, CLAUDE.md, OWNER_AUTOMATION_CONTRACT.md | Draft | Exact-head CI; release |
 | Claude Code | `claude/buildplan-serialization-retry` (draft PR) | Build Plan Serializable transactions retry with jittered backoff (draft and automatic verification); fixes BUILD_PLAN_AUTOMATION_CONFLICT under concurrent tenders | lib/engine/automatic-build-plan.ts (retry wrapper only), lib/engine/build-plan.ts (buildDraftBuildPlan retry wrapper, BUILD_PLAN_RETRY), lib/prisma-write-conflict-retry.ts (jitter option), lib/ai-jobs/auto-finalize-continuation-service.ts (rejection log only) | Draft | Exact-head CI; owner review |
 | Codex | `codex/service-bootstrap-check-1320` (follow-up to #1320) | Make service-grant bootstrap schema-local from `7040cd047bb7bc18cd05ec974384ce092c026b14` | lib/prisma.ts scope check, empty-database test, handoff | Verified on PostgreSQL 16; no migration | Review alongside #1320 |
 | Claude Code | `claude/agent-action-service` (draft PR) | Full-access service grant (`tenders:act`, owner decision 6 Dec 2026): HOPE ONE AGENT / ChatGPT act as the owner on the tender workflow routes, AI Analyze and Run Engine included | lib/service-act-routes.ts, lib/service-access.ts, lib/auth.ts (getSession grant branch), middleware.ts (grant routing), app/api/internal/rate-guard (authorization forwarded), app/api/settings/service-grants, app/dashboard/settings/service-access-panel.tsx, migration 20261206090000_service_access_act_scope, lib/prisma.ts (ServiceAccessGrant bootstrap), OWNER_AUTOMATION_CONTRACT.md | Draft | Exact-head CI; release with a Neon restore point before the constraint-only migration |
@@ -82,6 +83,28 @@ Never claim a fix is complete unless the stated tests passed.
 ## Session Log
 
 <!-- Add newest entry at the top. -->
+
+### 2026-12-10 UTC — Claude Code (deadline and submission method never block)
+
+- **Owner instruction (10 Dec 2026):** "Remove any bureaucracy including deadline or submission method that makes the tender App dysfunction."
+- **Scope:** `NEVER_BLOCKING_FIELDS` in `lib/engine/tender-policy-registry.ts` (deadline, submissionMethod, submissionEndpoint, submissionEmails, submissionAddress, submissionEmailSubject) is the single list. These fields are no longer always-, conditionally- or indispensably-critical; the deadline may be marked Not Applicable. Every gate reads the list or the shared sets:
+  - **Build Plan:** the metadata validator reports their problems as `warnings`, in draft and final mode. Before, an unknown method or an ungrounded email/portal endpoint stopped the Build Plan.
+  - **Panels, final check, Final ZIP:** the field-state resolver turns their blocker reasons into warnings and never sets an export/ZIP blocker for them.
+  - **Completeness:** they are non-critical; placeholders are still listed as invalid but do not block export.
+  - **Export readiness:** `SUBMISSION_METHOD_MISSING`, `SUBMISSION_EMAIL_MISSING` and `SUBMISSION_INSTRUCTIONS_NOT_EXTRACTED` are HIGH warnings.
+  - **Readiness facts:** they are not critical.
+- **Unchanged:**
+  - client name, title and extracted requirements still block;
+  - AI Analyze and Run Engine stay manual;
+  - missing values are never invented;
+  - sending by the delegate keeps the `automaticEmailSubmissionSourceVerified` proof rule.
+- **Tests:**
+  - new `tests/deadline-submission-never-block.test.ts` (25): 20 fail on `875b41d`; the 5 that pass on both are the "client name / title still block" checks;
+  - 16 existing test files that pinned the old blocks were updated to the decision; where a test used the deadline only as an example of a critical-field mechanism, the example is now the title;
+  - `npx tsc --noEmit` clean; `npm run lint` clean;
+  - full suite with `RUN_DB_INTEGRATION=true` on local PostgreSQL 16: see the PR.
+- **Next action:** exact-head CI, then release.
+- **Merge status:** not reviewed.
 
 ### 2026-12-06 UTC — Claude Code (Build Plan serialization retry)
 

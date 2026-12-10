@@ -89,21 +89,40 @@ export const ABSENCE_OVERRIDE_STATES: ReadonlySet<MetadataFieldState> = new Set(
 export const ALWAYS_CRITICAL_FIELDS: ReadonlySet<string> = new Set([
   "clientName",
   "title",
-  "submissionMethod",
-  "submissionEndpoint",
-  "deadline",
   "requiredDocuments",
 ]);
 
 /**
- * Fields that may NEVER be dismissed with Not Applicable / Ignored. The
- * submission deadline governs scheduling and final-approval rules; a tender
- * without a deadline cannot be safely packaged, so "N/A" is never a valid
- * resolution for it.
+ * Owner decision, 10 Dec 2026 (hope-one-agent Issue #39): "Remove any bureaucracy including deadline or
+ * submission method that makes the tender App dysfunction."
+ *
+ * These fields NEVER block any stage — Build Plan, generation, validation, Final Submission Check, export or
+ * the Final ZIP — whether they are missing, unparsed, conflicting, placeholder, ungrounded or (for the
+ * deadline) already past. Each problem is still shown as a warning, a missing value is still shown as
+ * missing (never invented), and AI Analyze and Run Engine stay the owner's manual actions. Sending a
+ * proposal is a separate act with its own checks (hope-one-agent tender_act.py: it needs a real
+ * submission address to send to).
  */
-export const NEVER_NOT_APPLICABLE: ReadonlySet<string> = new Set([
+export const NEVER_BLOCKING_FIELDS: ReadonlySet<string> = new Set([
   "deadline",
+  "submissionMethod",
+  "submissionEndpoint",
+  "submissionEmails",
+  "submissionAddress",
+  "submissionEmailSubject",
 ]);
+
+/** True for the deadline and submission fields that, by owner decision of 10 Dec 2026, never block. */
+export function isNeverBlockingField(field: string): boolean {
+  return NEVER_BLOCKING_FIELDS.has(field);
+}
+
+/**
+ * Fields that may NEVER be dismissed with Not Applicable / Ignored. Empty since the owner decision of
+ * 10 Dec 2026: the deadline no longer blocks packaging, so it may be marked Not Applicable like any other
+ * field (for example a rolling or "until filled" tender).
+ */
+export const NEVER_NOT_APPLICABLE: ReadonlySet<string> = new Set<string>();
 
 /**
  * Non-critical fields — surfaced as warnings, never block generation/export.
@@ -112,6 +131,12 @@ export const NEVER_NOT_APPLICABLE: ReadonlySet<string> = new Set([
  * as non-blocking at runtime).
  */
 export const NON_CRITICAL_FIELDS: ReadonlySet<string> = new Set([
+  // Deadline and submission fields: warnings only (owner decision, 10 Dec 2026; see NEVER_BLOCKING_FIELDS).
+  "deadline",
+  "submissionMethod",
+  "submissionEndpoint",
+  "submissionEmails",
+  "submissionAddress",
   "reference",
   "country",
   "currency",
@@ -166,6 +191,8 @@ export function isConditionallyCriticalField(
   field: string,
   ctx: TenderPolicyContext,
 ): boolean {
+  // Owner decision, 10 Dec 2026: the submission endpoint fields never block, whatever the method.
+  if (NEVER_BLOCKING_FIELDS.has(field)) return false;
   if (field === "submissionAddress") {
     return isPhysicalSubmissionMethod(ctx.submissionMethod);
   }

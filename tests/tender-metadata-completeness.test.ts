@@ -61,7 +61,11 @@ describe("assessTenderMetadataCompleteness — screenshot regression (5/16 auto-
       hasSubmissionRules: false,
     });
     assert.equal(report.blockingForGeneration, false);
-    assert.ok(report.missingCritical.length >= 4);
+    // requiredDocuments is still critical; deadline, method and endpoint are warnings (owner decision, 10 Dec 2026).
+    assert.deepEqual(report.missingCritical.map((f) => f.field), ["requiredDocuments"]);
+    for (const field of ["deadline", "submissionMethod", "submissionEndpoint"]) {
+      assert.ok(report.missingNonCritical.some((f) => f.field === field), `${field} is a warning`);
+    }
     assert.ok(report.placeholderCount >= 2);
     assert.ok(report.overallRatio < 0.5);
   });

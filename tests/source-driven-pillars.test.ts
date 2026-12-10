@@ -85,10 +85,14 @@ describe("Source-driven pillars — load-bearing tests", () => {
       }
     });
 
-    it("INDISPENSABLE_FINAL_DELIVERY_FIELDS includes deadline, submissionMethod, clientName, title", () => {
-      const src = read("lib/engine/tender-applicability.ts");
-      for (const field of ["deadline", "submissionMethod", "clientName", "title"]) {
-        assert.ok(src.includes(`"${field}"`), `must include ${field} as indispensable`);
+    it("INDISPENSABLE_FINAL_DELIVERY_FIELDS includes clientName and title, never deadline or submissionMethod", async () => {
+      // Owner decision, 10 Dec 2026: the deadline and the submission method never block.
+      const { INDISPENSABLE_FINAL_DELIVERY_FIELDS } = await import("../lib/engine/tender-applicability");
+      for (const field of ["clientName", "title"]) {
+        assert.ok(INDISPENSABLE_FINAL_DELIVERY_FIELDS.has(field), `must include ${field} as indispensable`);
+      }
+      for (const field of ["deadline", "submissionMethod"]) {
+        assert.equal(INDISPENSABLE_FINAL_DELIVERY_FIELDS.has(field), false, `${field} must never be indispensable`);
       }
     });
 

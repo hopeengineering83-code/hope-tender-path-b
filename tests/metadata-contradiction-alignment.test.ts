@@ -98,7 +98,7 @@ function verdicts(patch: StatePatch = {}) {
   );
 
   const gate = validateCriticalMetadataEvidenceForBuildPlan(tender as any, files as any[], overrides);
-  return { panelBlocked, gateBlocked: !gate.ok, gateBlockers: gate.blockers, resolved };
+  return { panelBlocked, gateBlocked: !gate.ok, gateBlockers: gate.blockers, gateWarnings: gate.warnings, resolved };
 }
 
 describe("metadata alignment — panel verdict equals gate verdict for the same tender state", () => {
@@ -137,15 +137,18 @@ describe("metadata alignment — panel verdict equals gate verdict for the same 
     assert.equal(v.panelBlocked, true, "panels must apply the SAME meaningful-quote threshold as the gate");
   });
 
-  it("unclassifiable submission method: BLOCKED in BOTH (was green in panels, fail-closed at the gate)", () => {
+  // Owner decision, 10 Dec 2026 ("Remove any bureaucracy including deadline or submission method that makes the
+  // tender App dysfunction"): submission problems are warnings; the gate and the panels still agree — on not blocking.
+  it("unclassifiable submission method: NOT blocked in EITHER, a warning in the gate", () => {
     const v = verdicts({
       tender: {
         submissionMethod: "carrier pigeon",
         submissionMethodSourceQuote: "Bids shall be submitted by email to procurement@health.go.ke",
       },
     });
-    assert.equal(v.gateBlocked, true, "gate fails closed on an unclassifiable method");
-    assert.equal(v.panelBlocked, true, "panels must not show a method valid when no gate can classify its endpoint");
+    assert.equal(v.gateBlocked, false, "the gate no longer fails on an unclassifiable method");
+    assert.equal(v.panelBlocked, false, "the panels agree");
+    assert.ok(v.gateWarnings.some((w) => /not recognized|unknown/i.test(w)), "the gate warns about the method");
   });
 
   it("ungrounded email endpoint on an email-method tender: advisory for DRAFT, blocked for FINAL", () => {
@@ -166,7 +169,7 @@ describe("metadata alignment — panel verdict equals gate verdict for the same 
     assert.equal(v.panelBlocked, false, "panels must not block a portal tender with one grounded endpoint");
   });
 
-  it("portal tender with NO grounded endpoint: BLOCKED in BOTH", () => {
+  it("portal tender with NO grounded endpoint: NOT blocked in EITHER, a warning in the gate", () => {
     const v = verdicts({
       tender: {
         submissionMethod: "online portal submission",
@@ -177,8 +180,9 @@ describe("metadata alignment — panel verdict equals gate verdict for the same 
         submissionEmailSourceQuote: null,
       },
     });
-    assert.equal(v.gateBlocked, true, "gate must block a portal tender with no grounded endpoint");
-    assert.equal(v.panelBlocked, true, "panels must block a portal tender with no grounded endpoint");
+    assert.equal(v.gateBlocked, false, "the gate no longer blocks a portal tender without a grounded endpoint");
+    assert.equal(v.panelBlocked, false, "the panels agree");
+    assert.ok(v.gateWarnings.some((w) => /portal/i.test(w)), "the gate warns about the endpoint");
   });
 
   it("reference VALUE without evidence: NOT blocked in EITHER (authority model — operational field)", () => {
@@ -233,14 +237,15 @@ describe("metadata alignment — overrides are honored by every consumer (no raw
   it("a USER_EDITED submissionMethod override switches the applicable endpoint in BOTH paths", () => {
     // Raw method = email (grounded email endpoint). Override switches to
     // physical — now BOTH paths must demand a grounded address instead.
+    // Since the owner decision of 10 Dec 2026 the missing address is a warning in both paths, not a block.
     const v = verdicts({ overrides: [{ field: "submissionMethod", fieldState: "USER_EDITED", overrideValue: "sealed envelope delivery" }] });
-    assert.equal(v.gateBlocked, true, "gate must demand a grounded address once the effective method is physical");
+    assert.equal(v.gateBlocked, false, "the gate does not block on the missing address");
     assert.ok(
-      v.gateBlockers.some((b) => /submissionAddress/i.test(b)),
-      `gate blocker must be about the missing address: ${JSON.stringify(v.gateBlockers)}`,
+      v.gateWarnings.some((w) => /submissionAddress/i.test(w)),
+      `gate warning must be about the missing address: ${JSON.stringify(v.gateWarnings)}`,
     );
     const addressField = v.resolved.fields.find((f) => f.fieldKey === "submissionAddress")!;
-    assert.notEqual(addressField.blockerReason, null, "panels must block the missing address under the effective method too");
+    assert.equal(addressField.blockerReason, null, "panels do not block the missing address either");
   });
 
   it("the export gate reads effective (override-aware) values for deadline/method/emails", async () => {

@@ -260,7 +260,8 @@ function buildMetadataFacts(effective: EffectiveTenderFactsResult | null): Runti
       : "satisfied";
 
     // Final blocker only for truly missing critical fields (not for parser-resolved)
-    const isCritical = key === "deadline" || key === "submissionMethod" || key === "clientName" || key === "projectTitle";
+    // Deadline and submission method never block (owner decision, 10 Dec 2026: NEVER_BLOCKING_FIELDS).
+    const isCritical = key === "clientName" || key === "projectTitle";
     const finalBlocker = !resolved && isCritical;
 
     return makeFact(key, value, resolved, source, evidenceStatus, finalStatus, finalBlocker,

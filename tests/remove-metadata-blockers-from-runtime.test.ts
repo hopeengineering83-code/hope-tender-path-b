@@ -63,9 +63,25 @@ describe("metadata deblocker — submissionEmails source evidence", () => {
     assert.ok(src.includes("In draft mode, missing source evidence is"), "must have draft advisory comment");
   });
 
-  it("build-plan.ts DOES block final on missing source evidence", () => {
+  it("build-plan.ts DOES block final on missing source evidence (except deadline / submission fields)", async () => {
     const src = read("lib/engine/build-plan.ts");
-    assert.ok(src.includes('blockers.push(`Critical metadata field ${label} has no active TenderFile source evidence.`)'), "must still block in final mode");
+    assert.ok(src.includes('report(fieldKey ?? label, `Critical metadata field ${label} has no active TenderFile source evidence.`)'), "must still report in final mode");
+    // Behaviour: an ungrounded title blocks in final mode; an ungrounded deadline is only a warning
+    // (owner decision, 10 Dec 2026: NEVER_BLOCKING_FIELDS).
+    const { validateCriticalMetadataEvidenceForBuildPlan } = await import("../lib/engine/build-plan");
+    const files = [{ id: "f1", extractedText: "Invented Ministry of Works. Design of an invented school.", totalPages: 2 }];
+    const ungroundedTitle = validateCriticalMetadataEvidenceForBuildPlan(
+      { title: "Design of an invented school", clientName: "Invented Ministry of Works", clientNameSourceFileId: "f1",
+        clientNameSourcePage: 1, clientNameSourceQuote: "Invented Ministry of Works", submissionMethod: "Email",
+        submissionEmails: "bids@invented.example" }, files, [], "final");
+    assert.ok(ungroundedTitle.blockers.some((b) => b.includes("title has no active TenderFile source evidence")));
+    const ungroundedDeadline = validateCriticalMetadataEvidenceForBuildPlan(
+      { title: "Design of an invented school", titleSourceFileId: "f1", titleSourcePage: 1, titleSourceQuote: "Design of an invented school",
+        clientName: "Invented Ministry of Works", clientNameSourceFileId: "f1", clientNameSourcePage: 1,
+        clientNameSourceQuote: "Invented Ministry of Works", deadline: "2027-01-15", submissionMethod: "Email",
+        submissionEmails: "bids@invented.example" }, files, [], "final");
+    assert.equal(ungroundedDeadline.ok, true);
+    assert.ok(ungroundedDeadline.warnings.some((w) => w.includes("deadline has no active TenderFile source evidence")));
   });
 });
 

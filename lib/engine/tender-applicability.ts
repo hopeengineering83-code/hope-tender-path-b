@@ -77,8 +77,8 @@ export const APPLICABILITY_LABELS: Record<TenderApplicabilityState, string> = {
  * are NOT_STATED, the generation/export gate blocks.
  */
 export const INDISPENSABLE_FINAL_DELIVERY_FIELDS: ReadonlySet<string> = new Set([
-  "deadline",
-  "submissionMethod",
+  // Deadline and submission method are not indispensable: by owner decision of 10 Dec 2026 they never block
+  // (tender-policy-registry.ts NEVER_BLOCKING_FIELDS).
   "clientName",
   "title",
 ]);

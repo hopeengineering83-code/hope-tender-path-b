@@ -268,17 +268,19 @@ describe("automatic Build Plan authenticated PostgreSQL routes", () => {
     await prisma.user.delete({ where: { id: foreign.id } });
   });
 
-  it("fails closed on weak extraction and unsupported submission methods", async () => {
+  it("fails closed on weak extraction; an unknown submission method no longer blocks", async () => {
     const weakId = await createFullTender("weak", admin.id, { extractionScore: 20, extractedText: "garbage" });
     const weak = await buildAndVerifyBuildPlan(prisma, weakId, admin.id, { reuseCurrent: false });
     assert.equal(weak.ok, false);
     assert.equal(await prisma.buildPlan.count({ where: { tenderId: weakId } }), 0);
     await cleanupTender(weakId);
 
+    // Owner decision, 10 Dec 2026 ("Remove any bureaucracy including deadline or submission method that makes
+    // the tender App dysfunction"): an unrecognized submission method is a warning, and the Build Plan is built.
     const methodId = await createFullTender("method", admin.id, { submissionMethod: "carrier pigeon" });
     const method = await buildAndVerifyBuildPlan(prisma, methodId, admin.id, { reuseCurrent: false });
-    assert.equal(method.ok, false);
-    if (!method.ok) assert.match(method.message, /unsupported|unknown/i);
+    assert.equal(method.ok, true);
+    assert.equal(await prisma.buildPlan.count({ where: { tenderId: methodId } }) > 0, true);
     await cleanupTender(methodId);
   });
 

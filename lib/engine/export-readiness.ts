@@ -629,9 +629,8 @@ export async function checkTenderLevelExportBlockers(tenderId: string, docs: Exp
   }
 
   // ── Submission-instructions extracted check ───────────────────────────────
-  // Per CLAUDE.md the export gate must block when submission instruction pages
-  // were not extracted from the tender. The generate route already enforces
-  // this check; enforce the same constraint at export time.
+  // Submission instruction pages that were not detected used to block export. Since the owner decision of
+  // 10 Dec 2026 the submission method never blocks: this is a HIGH warning.
   if (tender.files && tender.files.length > 0) {
     let anySubmissionInstructions = false;
     let anyRequiredDocPages = false;
@@ -643,12 +642,13 @@ export async function checkTenderLevelExportBlockers(tenderId: string, docs: Exp
       if (pp.requiredDocumentPages.length > 0) anyRequiredDocPages = true;
     }
     if (totalDetectedPages > 0 && !anySubmissionInstructions) {
-      blockers.push(tenderBlocker(
-        "SUBMISSION_INSTRUCTIONS_NOT_EXTRACTED",
-        "No submission instruction pages were detected in the extracted tender text. The package may be submitted to the wrong address or by the wrong method.",
-        "Upload a clearer, text-based copy of the tender so submission instructions can be recovered before exporting.",
-        "HIGH",
-      ));
+      // A warning, never a blocker (owner decision, 10 Dec 2026: submission method never blocks).
+      advisoryWarnings.push({
+        category: "SUBMISSION_INSTRUCTIONS_NOT_EXTRACTED",
+        severity: "HIGH" as const,
+        title: "No submission instruction pages were detected in the extracted tender text. Check the submission address and method before sending.",
+        recommendedAction: "Upload a clearer, text-based copy of the tender, or add the submission method and address in Tender Detail.",
+      });
     }
     if (totalDetectedPages > 0 && !anyRequiredDocPages) {
       advisoryWarnings.push({
@@ -766,21 +766,24 @@ export async function checkTenderLevelExportBlockers(tenderId: string, docs: Exp
   const effMethod = effectiveValue("submissionMethod", tender.submissionMethod);
   const effEmails = effectiveValue("submissionEmails", tender.submissionEmails);
   const effAddress = effectiveValue("submissionAddress", tender.submissionAddress);
+  // Owner decision, 10 Dec 2026 ("Remove any bureaucracy including deadline or submission method that makes
+  // the tender App dysfunction"): a missing submission method or endpoint is a warning, never a blocker. The
+  // package is still prepared; the person sending it adds the method / address first.
   if (!effMethod) {
-    blockers.push(tenderBlocker(
-      "SUBMISSION_METHOD_MISSING",
-      "Submission method has not been extracted or confirmed — the package may be submitted incorrectly.",
-      "Run AI Analyze or manually enter the submission method in Tender Detail before exporting.",
-      "HIGH",
-    ));
+    advisoryWarnings.push({
+      category: "SUBMISSION_METHOD_MISSING",
+      severity: "HIGH" as const,
+      title: "Submission method has not been extracted or confirmed. The package is prepared; check how the tender must be submitted before sending it.",
+      recommendedAction: "Add the submission method in Tender Detail when you know it.",
+    });
   } else {
     if (isEmailSubmissionMethod(effMethod) && !effEmails) {
-      blockers.push(tenderBlocker(
-        "SUBMISSION_EMAIL_MISSING",
-        "Submission method is EMAIL but no submission email address has been extracted. The package cannot be delivered.",
-        "Run AI Analyze or manually add the submission email in Tender Detail before exporting.",
-        "HIGH",
-      ));
+      advisoryWarnings.push({
+        category: "SUBMISSION_EMAIL_MISSING",
+        severity: "HIGH" as const,
+        title: "Submission method is EMAIL but no submission email address has been extracted. The package is prepared; it cannot be emailed until an address is added.",
+        recommendedAction: "Add the submission email in Tender Detail before sending.",
+      });
     }
     if (isPhysicalSubmissionMethod(effMethod) && !effAddress) {
       advisoryWarnings.push({
